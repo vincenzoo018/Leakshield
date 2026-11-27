@@ -22,11 +22,11 @@ type Doc = {
     due_date: string;
     timing: { allowed_days: number; elapsed_days: number; remaining_days: number; overdue_days: number; status: string; completed_late: boolean };
     extension: { reason: string | null; by: string | null; at: string; days: number; notified: boolean } | null;
-    deemed: { at: string; basis: string } | null;
+
     mayoral: { status: string; due_date: string | null; days_left: number | null } | null;
 };
 
-type Props = { document: Doc | null; days?: Day[]; offices?: Hop[]; query: string; notFound: boolean; recent: Recent[] };
+type Props = { document: Doc | null; days?: Day[]; offices?: Hop[]; query: string; notFound: boolean; internal?: boolean; recent: Recent[] };
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -63,7 +63,7 @@ function cellClass(d: Day): string {
 }
 
 /** Receiving → ARTA Timeline of a document (or the search to find one) */
-export default function ArtaTimeline({ document: doc, days = [], offices = [], query, notFound, recent }: Props) {
+export default function ArtaTimeline({ document: doc, days = [], offices = [], query, notFound, internal = false, recent }: Props) {
     const [q, setQ] = useState(query);
     const search = (e: React.FormEvent) => {
         e.preventDefault();
@@ -107,7 +107,11 @@ export default function ArtaTimeline({ document: doc, days = [], offices = [], q
                 {!doc && (
                     <div className="space-y-4">
                         {notFound && (
-                            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No document has the number “{query}”.</p>
+                            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                {internal
+                                    ? `“${query}” is an internal document. Its timeline is visible only to the offices handling it.`
+                                    : `No document has the number “${query}”.`}
+                            </p>
                         )}
                         <section className="rounded-lg border border-slate-200 bg-white">
                             <h2 className="border-b border-slate-200 px-5 py-3.5 text-[15px] font-semibold text-slate-900">In process — nearest deadline first</h2>
@@ -154,23 +158,23 @@ export default function ArtaTimeline({ document: doc, days = [], offices = [], q
                                 <div>
                                     <dt className="text-[12px] text-slate-500">Standing</dt>
                                     <dd className={`mt-0.5 text-[14px] font-medium ${doc.timing.status === 'overdue' || doc.timing.completed_late ? 'text-red-700' : 'text-slate-900'}`}>
-                                        {doc.deemed ? 'Deemed approved' : STATUS_TEXT[doc.timing.status] ?? doc.timing.status}
+                                        {STATUS_TEXT[doc.timing.status] ?? doc.timing.status}
                                         {doc.timing.overdue_days > 0 && ` · ${doc.timing.overdue_days} day(s) late`}
                                     </dd>
                                 </div>
                             </dl>
-                            {(doc.extension || doc.deemed || doc.mayoral) && (
+                            {(doc.extension || doc.mayoral) && (
                                 <div className="space-y-2 border-t border-slate-200 px-5 py-4 text-[13px] text-slate-700">
                                     {doc.extension && (
                                         <p><span className="font-medium text-amber-800">Extended once</span> by {doc.extension.by} on {dateTime(doc.extension.at)} for {doc.extension.days} day(s).{doc.extension.reason ? ` Reason: ${doc.extension.reason}` : ''} {doc.extension.notified ? 'Client notified by SMS.' : ''}</p>
                                     )}
-                                    {doc.deemed && <p><span className="font-medium text-violet-800">Deemed approved</span> on {dateTime(doc.deemed.at)} under {doc.deemed.basis}.</p>}
+
                                     {doc.mayoral?.due_date && doc.mayoral.status === 'pending' && <p><span className="font-medium text-violet-800">Mayor must act by {day(doc.mayoral.due_date)}</span> (LGC Sec. 54, calendar days).</p>}
                                 </div>
                             )}
                         </section>
 
-                        <section className="rounded-lg border border-slate-200 bg-white">
+                        <section className="tng-snap rounded-lg border border-slate-200 bg-white">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
                                 <h2 className="flex items-center gap-2 text-[15px] font-semibold text-slate-900"><CalendarClock className="h-4 w-4 text-slate-500" /> Day by day</h2>
                                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">

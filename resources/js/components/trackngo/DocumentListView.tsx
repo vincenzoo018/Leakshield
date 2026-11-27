@@ -394,7 +394,7 @@ export function DocumentListView({
                 )}
 
                 {/* Table */}
-                <div className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="tng-snap w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
                     <div className="w-full overflow-x-auto">
                         <table className="w-full border-collapse text-left text-[13px] text-slate-700">
                             <thead>

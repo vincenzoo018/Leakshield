@@ -4,7 +4,7 @@
  * one extension. The office may act until the end of the due day, office time (Asia/Manila).
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
-const CLOSED_STATUSES = ['completed', 'released', 'archived', 'vetoed', 'deemed_approved'];
+const CLOSED_STATUSES = ['completed', 'released', 'archived', 'vetoed'];
 
 /** "2026-10-13" from "2026-10-13", "2026-10-13T00:00:00.000000Z" or a Date */
 function datePart(value: any): string | null {

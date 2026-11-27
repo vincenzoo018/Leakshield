@@ -157,7 +157,7 @@ export function NotificationDropdown({
                                         : 'border-transparent text-slate-500 hover:text-slate-800'
                                 )}
                             >
-                                Escalated ({counts.escalated})
+                                Overdue notices ({counts.escalated})
                             </button>
                         )}
                     </div>

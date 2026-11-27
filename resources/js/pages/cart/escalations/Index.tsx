@@ -175,9 +175,9 @@ export default function CartEscalatedDocsIndex({
 
     const cartTabs: TabItem<CartTab>[] = [
         { id: 'all', label: 'All Records', icon: <FileText className="h-4 w-4" />, count: kpis.total },
-        { id: 'escalated', label: 'Escalated', icon: <ShieldAlert className="h-4 w-4 text-red-600" />, count: kpis.overdue },
-        { id: 'resolved', label: 'Resolved', icon: <CheckCircle2 className="h-4 w-4 text-emerald-600" />, count: kpis.resolved },
-        { id: 'pending', label: 'Pending', icon: <Clock className="h-4 w-4 text-amber-600" />, count: kpis.warnings },
+        { id: 'escalated', label: 'Overdue', icon: <ShieldAlert className="h-4 w-4 text-red-600" />, count: kpis.overdue },
+        { id: 'resolved', label: 'Closed', icon: <CheckCircle2 className="h-4 w-4 text-emerald-600" />, count: kpis.resolved },
+        { id: 'pending', label: 'Near deadline', icon: <Clock className="h-4 w-4 text-amber-600" />, count: kpis.warnings },
     ];
 
     // Quick filter from KPI Card
@@ -219,7 +219,7 @@ export default function CartEscalatedDocsIndex({
 
     return (
         <TrackngoLayout>
-            <Head title="Escalated Docs & ARTA Monitoring — TrackNGo Mati" />
+            <Head title="Overdue Documents — TrackNGo Mati" />
 
             <div className="space-y-4 pb-12">
                 {/* ── HEADER BANNER ─────────────────────────────────────────── */}
@@ -228,13 +228,13 @@ export default function CartEscalatedDocsIndex({
                         <div className="flex items-center gap-3">
                             <h1 className="text-[20px] font-bold text-[var(--tng-slate-900)] flex items-center gap-2">
                                 <ShieldAlert className="h-6 w-6 text-red-600" />
-                                Escalated Docs (Unified ARTA Monitoring)
+                                Overdue Documents
                             </h1>
 
 
                         </div>
                         <p className="mt-0.5 text-xs sm:text-sm text-[var(--tng-slate-500)]">
-                            Mandated under ARTA Memorandum Circular No. 2020-07 and Republic Act 11032. Centralized monitoring of active SLA thresholds, overdue delays, and corrective escalations.
+                            Documents past or near their ARTA deadline (RA 11032). The person holding a late document gets overdue notices until they act on it.
                         </p>
                     </div>
 
@@ -272,14 +272,14 @@ export default function CartEscalatedDocsIndex({
                     <StatCard
                         title="Overdue"
                         value={kpis.overdue}
-                        sublabel="Exceeded SLA limits"
+                        sublabel="Past the deadline"
                         icon={AlertTriangle}
                         active={selectedSeverity === 'overdue'}
                         onClick={() => handleKpiClick('overdue')}
                     />
 
                     <StatCard
-                        title="Warnings"
+                        title="Near deadline"
                         value={kpis.warnings}
                         sublabel="Approaching deadline"
                         icon={Clock}
@@ -288,9 +288,9 @@ export default function CartEscalatedDocsIndex({
                     />
 
                     <StatCard
-                        title="Resolved"
+                        title="Closed"
                         value={kpis.resolved}
-                        sublabel="Corrective actions completed"
+                        sublabel="Notices closed"
                         icon={CheckCircle2}
                         active={selectedSeverity === 'resolved'}
                         onClick={() => handleKpiClick('resolved')}
@@ -335,11 +335,11 @@ export default function CartEscalatedDocsIndex({
                                 onChange={(e) => applyFilters({ severity: e.target.value })}
                                 className="h-9 rounded-xl border border-[var(--tng-slate-200)] bg-white pl-9 pr-8 text-xs font-medium text-[var(--tng-slate-700)] hover:border-[var(--tng-slate-300)] focus:border-[var(--tng-blue-500)] focus:ring-1 focus:ring-[var(--tng-blue-500)] transition-colors cursor-pointer appearance-none shadow-2xs"
                             >
-                                <option value="all">All Severities</option>
+                                <option value="all">All</option>
                                 <option value="overdue">Overdue</option>
-                                <option value="critical">Critical</option>
-                                <option value="warning">Warning</option>
-                                <option value="resolved">Resolved</option>
+                                <option value="critical">Very overdue</option>
+                                <option value="warning">Near deadline</option>
+                                <option value="resolved">Closed</option>
                             </select>
                             <ChevronDown className="absolute right-2.5 h-3.5 w-3.5 text-[var(--tng-slate-400)] pointer-events-none" />
                         </div>
@@ -415,14 +415,14 @@ export default function CartEscalatedDocsIndex({
                 </div>
 
                 {/* ── STRUCTURED & CLEAN ESCALATED DOCUMENTS TABLE ──────────── */}
-                <div className="w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
+                <div className="tng-snap w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
                     <div className="px-5 py-3.5 border-b border-[var(--tng-slate-100)] flex items-center justify-between">
                         <div>
                             <h2 className="text-[18px] md:text-[20px] font-medium text-[#0066cc]">
-                                ARTA Escalation Records ({escalations.length})
+                                Overdue Documents ({escalations.length})
                             </h2>
                             <p className="text-xs text-[var(--tng-slate-500)] mt-0.5">
-                                Consolidated view of specific document escalations, elapsed timelines, controlling offices, and resolution status
+                                Each late document, how long it has taken, who holds it and whether its notice is closed
                             </p>
                         </div>
                     </div>
@@ -433,12 +433,12 @@ export default function CartEscalatedDocsIndex({
                                 <tr>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Tracking #</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Document Title</th>
-                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Severity</th>
-                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Days Elapsed vs SLA</th>
+                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Status</th>
+                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Days Taken / Allowed</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Originating Dept</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Current Holder / Office</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Notified User</th>
-                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Escalated At</th>
+                                    <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Notice Sent</th>
                                     <th className="px-4 py-3 text-right text-[14px] font-normal text-slate-600">Action</th>
                                 </tr>
                             </thead>
@@ -482,13 +482,13 @@ export default function CartEscalatedDocsIndex({
                                                     {item.severity === 'Resolved' && (
                                                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[12px] font-medium text-emerald-700 border border-emerald-200">
                                                             <CheckCircle2 className="h-3.5 w-3.5" />
-                                                            Resolved
+                                                            Closed
                                                         </span>
                                                     )}
                                                     {item.severity === 'Critical' && (
                                                         <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-[12px] font-semibold text-rose-700 border border-rose-200">
                                                             <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
-                                                            Critical
+                                                            Very overdue
                                                         </span>
                                                     )}
                                                     {item.severity === 'Overdue' && (
@@ -500,7 +500,7 @@ export default function CartEscalatedDocsIndex({
                                                     {item.severity === 'Warning' && (
                                                         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[12px] font-medium text-amber-700 border border-amber-200">
                                                             <Clock className="h-3.5 w-3.5" />
-                                                            Warning
+                                                            Near deadline
                                                         </span>
                                                     )}
                                                 </td>
@@ -576,7 +576,7 @@ export default function CartEscalatedDocsIndex({
                                                     <p className="text-[13px] text-slate-700 font-normal">{item.escalated_at}</p>
                                                     {item.resolved_at && (
                                                         <span className="text-[12px] text-emerald-600 block mt-0.5 font-normal">
-                                                            Resolved: {item.resolved_at}
+                                                            Closed: {item.resolved_at}
                                                         </span>
                                                     )}
                                                 </td>
@@ -586,7 +586,7 @@ export default function CartEscalatedDocsIndex({
                                                         onEdit={() => setResolvingItem(item)}
                                                         editTitle="Edit Record"
                                                         onDelete={() => {
-                                                            if (confirm(`Are you sure you want to delete escalation case for ${item.tracking_number}?`)) {
+                                                            if (confirm(`Are you sure you want to delete the overdue record for ${item.tracking_number}?`)) {
                                                                 router.reload();
                                                             }
                                                         }}
@@ -612,7 +612,7 @@ export default function CartEscalatedDocsIndex({
                                             <div className="flex flex-col items-center justify-center gap-2">
                                                 <ShieldCheck className="h-8 w-8 text-slate-300" />
                                                 <p className="text-sm font-semibold text-slate-600">
-                                                    No ARTA escalations found
+                                                    No overdue documents found
                                                 </p>
                                                 <p className="text-xs text-slate-400">
                                                     No transactions match your current search and severity filter parameters.
@@ -632,7 +632,7 @@ export default function CartEscalatedDocsIndex({
                         totalItems={escalations.length}
                         onPageChange={setCurrentPage}
                         onPageSizeChange={setPageSize}
-                        itemLabel="ARTA escalations"
+                        itemLabel="overdue documents"
                     />
                 </div>
 
@@ -641,9 +641,9 @@ export default function CartEscalatedDocsIndex({
                     <BaseModal
                         isOpen={Boolean(resolvingItem)}
                         onClose={() => setResolvingItem(null)}
-                        title="Resolve ARTA Escalation"
+                        title="Close Overdue Notice"
                         identifier={resolvingItem.tracking_number}
-                        description="Document corrective actions taken pursuant to ARTA Memorandum Circular No. 2020-07."
+                        description="Record what was done about the late document."
                         icon={<CheckCircle2 className="h-5 w-5" />}
                         iconContainerClassName="bg-emerald-100 text-emerald-700"
                         maxWidth="max-w-lg"
@@ -662,14 +662,14 @@ export default function CartEscalatedDocsIndex({
                                     className="bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20"
                                 >
                                     <Check className="h-4 w-4" />
-                                    Confirm Resolution
+                                    Close Notice
                                 </ModalPrimaryButton>
                             </>
                         }
                     >
                         <div className="space-y-5">
                             {/* Section 1: Escalation & Document Status */}
-                            <ModalSection title="Document & Escalation Status">
+                            <ModalSection title="Document & Notice Status">
                                 <div className="space-y-3 rounded-xl bg-slate-50 p-4 border border-slate-200 text-xs">
                                     <div>
                                         <span className="font-semibold text-slate-500">Document Title:</span>
@@ -692,7 +692,7 @@ export default function CartEscalatedDocsIndex({
                                         </div>
                                     </div>
                                     <div className="pt-2 border-t border-slate-200/80">
-                                        <span className="font-semibold text-slate-500">Days Elapsed vs SLA Target:</span>
+                                        <span className="font-semibold text-slate-500">Days Taken / Allowed:</span>
                                         <p className="font-semibold text-red-600 mt-0.5">
                                             {resolvingItem.days_elapsed} days elapsed (Statutory SLA target: {resolvingItem.sla_threshold} days)
                                         </p>
@@ -701,11 +701,11 @@ export default function CartEscalatedDocsIndex({
                             </ModalSection>
 
                             {/* Section 2: Corrective Actions & Resolution */}
-                            <ModalSection title="Resolution Remarks & Corrective Actions">
+                            <ModalSection title="What Was Done">
                                 <ModalField
-                                    label="Corrective Actions Taken"
+                                    label="Action Taken"
                                     required
-                                    description="Detail the interventions implemented to expedite this transaction."
+                                    description="How the late document was followed up."
                                 >
                                     <textarea
                                         rows={3}

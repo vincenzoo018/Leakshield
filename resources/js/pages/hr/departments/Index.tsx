@@ -85,7 +85,7 @@ export default function DepartmentIndex({ dbDepartments, dbUsers }: Props) {
                 </div>
 
                 {/* Data Table */}
-                <div className="w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
+                <div className="tng-snap w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
                     <div className="overflow-x-auto w-full">
                         <table className="w-full text-left border-collapse text-[13px] text-slate-700">
                             <thead className="bg-[var(--tng-slate-50)] border-b border-[var(--tng-slate-200)]">

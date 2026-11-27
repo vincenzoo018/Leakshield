@@ -10,8 +10,8 @@ use App\Services\Oic\OicService;
 
 /**
  * The deadline panel of a document page: the holiday-aware due date, the one extension (and whether this viewer may
- * grant it), a deemed approval, the Mayor's 10-day countdown for ordinances / resolutions, and the Officer-in-Charge
- * holding it for an absent official.
+ * grant it), the Mayor's 10-day countdown for ordinances / resolutions, and the Officer-in-Charge holding it for an
+ * absent official.
  */
 class DocumentCompliancePresenter
 {
@@ -55,10 +55,7 @@ class DocumentCompliancePresenter
                 'notified_client'   => $extension->notified_client,
             ] : null,
             'can_extend' => $this->extensions->eligibility($document, $viewer),
-            'deemed'     => $document->deemed_approved_at ? [
-                'at'    => $document->deemed_approved_at->toIso8601String(),
-                'basis' => $document->deemed_approval_basis,
-            ] : null,
+
             'mayoral'    => $mayoral,
             'can_veto'   => $mayoral !== null && $mayoral['status'] === 'pending' && $viewer
                 && $document->isHeldBy($viewer)

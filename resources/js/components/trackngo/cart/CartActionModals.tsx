@@ -93,10 +93,10 @@ export function useCartActions() {
         router.post(`/cart/escalations/${resolveRow.id}/resolve`, { notes }, {
             preserveScroll: true,
             onSuccess: () => {
-                toast.success(`Escalation of ${resolveRow.tracking_number} marked as resolved.`);
+                toast.success(`Overdue notice of ${resolveRow.tracking_number} closed.`);
                 setResolveRow(null);
             },
-            onError: (errors) => setError(errors.notes ?? 'The escalation could not be resolved.'),
+            onError: (errors) => setError(errors.notes ?? 'The notice could not be closed.'),
             onFinish: () => setBusy(false),
         });
     };
@@ -130,9 +130,9 @@ export function useCartActions() {
             <BaseModal
                 isOpen={Boolean(resolveRow)}
                 onClose={close}
-                title="Resolve escalation"
+                title="Close overdue notice"
                 identifier={resolveRow?.tracking_number}
-                description="Records how the escalation was handled. The document stays with its current handler."
+                description="Records what was done about the late document. It stays with the person handling it."
                 icon={<ShieldCheck className="h-5 w-5" />}
                 iconContainerClassName="bg-emerald-100 text-emerald-700"
                 maxWidth="max-w-lg"
@@ -141,7 +141,7 @@ export function useCartActions() {
                     <>
                         <ModalSecondaryButton onClick={close} disabled={busy} />
                         <ModalPrimaryButton type="button" onClick={submitResolve} isLoading={busy} loadingText="Saving…" className="bg-emerald-600 shadow-emerald-600/20 hover:bg-emerald-700">
-                            Mark as resolved
+                            Close notice
                         </ModalPrimaryButton>
                     </>
                 }

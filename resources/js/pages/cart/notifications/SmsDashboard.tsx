@@ -29,7 +29,7 @@ const TYPE_LABELS: Record<string, string> = {
     document_completed: 'Completed',
     ready_for_pickup: 'Ready for pickup',
     document_released: 'Released',
-    arta_escalation: 'ARTA escalation',
+    arta_escalation: 'Overdue notice',
     test: 'Test',
 };
 
@@ -84,7 +84,7 @@ export default function CartSmsDashboard({ smsLogs = [], smsStatus }: Props) {
                 <div>
                     <h1 className="text-2xl font-bold text-[var(--tng-slate-900)]">SMS Notification Log</h1>
                     <p className="mt-0.5 text-sm text-[var(--tng-slate-500)]">
-                        Monitor automated SMS dispatch status for escalations and updates
+                        Monitor automated SMS dispatch status for overdue notices and updates
                     </p>
                 </div>
 
@@ -151,7 +151,7 @@ export default function CartSmsDashboard({ smsLogs = [], smsStatus }: Props) {
                     />
                 </div>
 
-                <div className="w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
+                <div className="tng-snap w-full rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
                     <div className="overflow-x-auto w-full">
                         <table className="w-full text-left border-collapse text-[13px] text-slate-700">
                             <thead className="bg-[var(--tng-slate-50)] border-b border-[var(--tng-slate-200)]">

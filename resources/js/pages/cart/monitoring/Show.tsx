@@ -7,7 +7,7 @@ import { EmptyState, LevelBadge, PageHeader, Panel, StatusBadge, TimeMeter, butt
 import { TrackingTimeline } from '@/components/trackngo/cart/TrackingTimeline';
 import TrackngoLayout from '@/layouts/trackngo/TrackngoLayout';
 import type { Escalation, EscalationRules, MonitorRow, TimelineStop } from '@/lib/cart';
-import { dayUnit, elapsedSince, formatDate, formatDateTime, handlerLabel, plural, remainingLabel, timeAgo } from '@/lib/cart';
+import { LEVEL_LABEL, dayUnit, elapsedSince, formatDate, formatDateTime, handlerLabel, plural, remainingLabel, timeAgo } from '@/lib/cart';
 import { cn } from '@/lib/utils';
 
 type ActivityEntry = {
@@ -82,7 +82,7 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                         {active && (
                             <button type="button" onClick={() => openResolve(doc)} className={buttonStyles.secondary}>
                                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                                Resolve escalation
+                                Close notice
                             </button>
                         )}
                         {!doc.is_closed && (
@@ -116,11 +116,11 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
                         <div className="min-w-0 text-[13px]">
                             <p className="font-semibold text-rose-900">
-                                Escalated ({active.level}) on {formatDateTime(active.escalated_at)}
+                                {LEVEL_LABEL[active.level] ?? active.level} sent on {formatDateTime(active.escalated_at)}
                             </p>
                             <p className="mt-0.5 text-rose-800">{active.reason}</p>
                             <p className="mt-1 text-xs text-rose-700">
-                                {handlerLabel(doc)} remains responsible for processing it. CART follows up and records the resolution.
+                                {handlerLabel(doc)} still holds it and must act on it. CART follows up and closes the notice.
                             </p>
                         </div>
                     </div>
@@ -133,7 +133,7 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                     </p>
                 )}
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                <div className="tng-snap grid grid-cols-1 gap-5 lg:grid-cols-3">
                     <div className="space-y-5">
                         <Panel title="Processing time" description={`ARTA period counted in ${unit}`}>
                             <div className="px-4 pt-4 pb-3 sm:px-5">
@@ -142,9 +142,9 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                             <Facts
                                 items={[
                                     ['Assigned for processing', formatDateTime(doc.date_received)],
-                                    ['Allowed (L)', plural(doc.allowed_days, 'day')],
-                                    ['Elapsed (WD)', plural(doc.elapsed_days, 'day')],
-                                    [doc.overdue_days > 0 ? 'Overdue (OD)' : 'Remaining', doc.overdue_days > 0 ? plural(doc.overdue_days, 'day') : remainingLabel(doc)],
+                                    ['Allowed', plural(doc.allowed_days, 'day')],
+                                    ['Days taken', plural(doc.elapsed_days, 'day')],
+                                    [doc.overdue_days > 0 ? 'Overdue by' : 'Remaining', doc.overdue_days > 0 ? plural(doc.overdue_days, 'day') : remainingLabel(doc)],
                                     ['Deadline', formatDate(doc.deadline)],
                                     ['Completed', doc.is_closed ? formatDateTime(doc.completed_at) : null],
                                 ]}
@@ -189,9 +189,9 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                             <TrackingTimeline stops={timeline} />
                         </Panel>
 
-                        <Panel title="Escalation history" description={`${plural(escalations.length, 'escalation')} recorded`}>
+                        <Panel title="Overdue notices" description={`${plural(escalations.length, 'notice')} sent`}>
                             {escalations.length === 0 ? (
-                                <EmptyState icon={ShieldCheck} title="Never escalated" message="This document has stayed within its processing period." className="py-8" />
+                                <EmptyState icon={ShieldCheck} title="No overdue notices" message="This document has stayed within its processing period." className="py-8" />
                             ) : (
                                 <ul className="divide-y divide-slate-100">
                                     {escalations.map((escalation) => (
@@ -205,14 +205,14 @@ export default function CartDocumentShow({ document: doc, timeline, escalations,
                                                         escalation.status === 'active' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700',
                                                     )}
                                                 >
-                                                    {escalation.status === 'active' ? 'Active' : 'Resolved'}
+                                                    {escalation.status === 'active' ? 'Open' : 'Closed'}
                                                 </span>
                                             </div>
                                             <p className="mt-1.5 text-[13px] text-slate-700">{escalation.reason}</p>
                                             {escalation.responsible && <p className="mt-0.5 text-xs text-slate-500">Responsible: {escalation.responsible}</p>}
                                             {escalation.status === 'resolved' && (
                                                 <p className="mt-1.5 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                                                    Resolved by {escalation.resolved_by ?? 'System'} on {formatDateTime(escalation.resolved_at)}
+                                                    Closed by {escalation.resolved_by ?? 'System'} on {formatDateTime(escalation.resolved_at)}
                                                     {escalation.notes ? ` — ${escalation.notes}` : ''}
                                                 </p>
                                             )}

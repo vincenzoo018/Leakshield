@@ -144,7 +144,7 @@ export default function SystemConfiguration({ documentTypes, categories, holiday
                             </button>
                         </div>
 
-                        <div className="w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                        <div className="tng-snap w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                             <div className="w-full overflow-x-auto">
                                 <table className="w-full border-collapse text-left text-[13px] text-slate-700">
                                     <thead className="border-b border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)]">
@@ -210,7 +210,7 @@ export default function SystemConfiguration({ documentTypes, categories, holiday
                             Add local holidays (e.g. the City Charter Day) and work suspensions (typhoons, declared non-working days). Deadlines computed from then on skip them.
                         </p>
 
-                        <div className="w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                        <div className="tng-snap w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                             <div className="w-full overflow-x-auto">
                                 <table className="w-full border-collapse text-left text-[13px] text-slate-700">
                                     <thead className="border-b border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)]">
@@ -310,7 +310,7 @@ export default function SystemConfiguration({ documentTypes, categories, holiday
                     </div>
                     <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-600">
                         {typeForm.data.service_category === 'legislative'
-                            ? 'Counted in calendar days from the Mayor\'s receipt. Without a signature or veto in time the document is deemed approved (LGC Sec. 54).'
+                            ? 'Counted in calendar days from the Mayor\'s receipt (LGC Sec. 54). If the Mayor has not signed or vetoed it in time, the Mayor\'s office gets overdue notices.'
                             : 'Counted in working days: weekends and the dates in the Holiday Calendar are skipped (RA 11032). One extension of the same length is allowed.'}
                     </p>
                     {typeModal !== 'new' && (

@@ -89,7 +89,7 @@ export default function TemplatesIndex({ templates, documentTypes }: Props) {
                     <SearchInput value={search} onChange={setSearch} />
                 </div>
 
-                <div className="w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                <div className="tng-snap w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                     <div className="w-full overflow-x-auto">
                         <table className="w-full border-collapse text-left text-[13px] text-slate-700">
                             <thead className="border-b border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)]">

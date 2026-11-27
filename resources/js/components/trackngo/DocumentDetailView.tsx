@@ -110,8 +110,7 @@ export function DocumentDetailView({
     const [linkOpen, setLinkOpen] = useState(false);
     const [linkTrackingNo, setLinkTrackingNo] = useState('');
     const [linkError, setLinkError] = useState<string | null>(null);
-    const [escalateOpen, setEscalateOpen] = useState(false);
-    const [escalateReason, setEscalateReason] = useState('');
+
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     // null = default file: the final signed copy once it exists (listed first), otherwise the main document
@@ -141,6 +140,8 @@ export function DocumentDetailView({
     const canCorrect = isReturned && (isCurrentHolder(doc, auth?.user) || auth?.user?.role === 'admin');
 
     const isHidden = Boolean(doc.is_confidential_hidden);
+    // Internal document opened by the Receiving Clerk: the record and the progress bar only (DocumentController::page)
+    const recordOnly = Boolean(doc.record_only);
     // Workflow actions belong to whoever holds the document now (Admin keeps override rights)
     const isHolder = isCurrentHolder(doc, auth?.user) || auth?.user?.role === 'admin';
     const signatures = summarizeSignatures(doc);
@@ -317,22 +318,6 @@ export function DocumentDetailView({
         });
     };
 
-    const handleEscalate = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!escalateReason.trim()) {
-            return;
-        }
-        setIsSaving(true);
-        router.post(`/documents/${doc.document_id}/escalate`, { justification: escalateReason.trim() }, {
-            preserveScroll: true,
-            onSuccess: () => {
-                setEscalateOpen(false);
-                setEscalateReason('');
-                showToast('Document escalated to CART.');
-            },
-            onFinish: () => setIsSaving(false),
-        });
-    };
 
     const linked = doc.linked_document;
 
@@ -368,8 +353,9 @@ export function DocumentDetailView({
                                 {isUrgent && (
                                     <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[12px] font-medium text-red-700">Urgent</span>
                                 )}
-                                {Boolean(doc.is_escalated) && (
-                                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[12px] font-medium text-rose-700">Escalated to CART</span>
+                                {/* Flagged by the overdue monitor: the person holding it was sent an overdue notice */}
+                                {Boolean(doc.is_escalated) && !recordOnly && (
+                                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[12px] font-medium text-rose-700">Overdue notice sent</span>
                                 )}
                             </div>
                             <h1 className="mt-2 text-xl font-semibold text-slate-900 tracking-tight break-words">{doc.title}</h1>
@@ -478,7 +464,7 @@ export function DocumentDetailView({
                                 {client && <InfoItem label="Department" value={doc.department?.department_name} />}
                                 <InfoItem label="Date Filed" value={formatDate(filedAt, true)} />
                                 <InfoItem label={client ? 'Received By' : 'Filed By'} value={submitterName} />
-                                <InfoItem label="Expected Due Date (SLA)" value={formatDate(dueDate) || 'Normal Processing'} />
+                                {!recordOnly && <InfoItem label="Due Date" value={formatDate(dueDate) || 'Normal Processing'} />}
                                 <InfoItem label="Classification" value={isUrgent ? `${classification.toUpperCase()} · URGENT` : classification.toUpperCase()} />
                                 <InfoItem
                                     label="Linked Document / Version"
@@ -503,7 +489,20 @@ export function DocumentDetailView({
                     </div>
                 </Card>
 
-                <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+                {recordOnly ? (
+                    <Card className="tng-snap" title="Confidential Document">
+                        <div className="flex items-start gap-3 p-5">
+                            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                            <div className="text-[14px] text-slate-700">
+                                <p className="font-medium text-slate-900">Internal document — only the offices handling it can open it.</p>
+                                <p className="mt-1 text-[13px] text-slate-500">
+                                    Now with {describeHolder(doc, users)}. Its file, discussion, audit trail, signatories, routing slip, deadline and paper location are not shown to the Receiving Office.
+                                </p>
+                            </div>
+                        </div>
+                    </Card>
+                ) : (
+                <div className="tng-snap grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
                     <div className="xl:col-span-8 flex min-w-0 flex-col gap-6">
                     {/* Integrated Document Viewer & OCR Workspace */}
                     <Card
@@ -656,18 +655,9 @@ export function DocumentDetailView({
                                         onClick={() => setLinkOpen(true)}
                                         disabled={!isHolder}
                                         title={isHolder ? undefined : 'Only the current holder can link documents'}
-                                        className={actionButton.secondary}
+                                        className={`${actionButton.secondary} col-span-2`}
                                     >
                                         Link Document
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setEscalateOpen(true)}
-                                        disabled={Boolean(doc.is_escalated)}
-                                        className={actionButton.secondary}
-                                        title={doc.is_escalated ? 'Already escalated to CART' : 'Flag for ARTA non-compliance review'}
-                                    >
-                                        {doc.is_escalated ? 'Escalated' : 'Escalate to CART'}
                                     </button>
                                 </div>
                             </div>
@@ -736,6 +726,7 @@ export function DocumentDetailView({
                         </Card>
                     </div>
                 </div>
+                )}
             </div>
 
             <RoutingSlipModal isOpen={slipOpen} onClose={() => setSlipOpen(false)} slip={slipData} currentRole={role} />
@@ -816,31 +807,6 @@ export function DocumentDetailView({
                 {linked && <p className="mt-2 text-[12px] text-slate-500">Currently linked to {linked.tracking_number || linked.reference_number}.</p>}
             </BaseModal>
 
-            <BaseModal
-                isOpen={escalateOpen}
-                onClose={() => setEscalateOpen(false)}
-                title="Escalate to CART"
-                identifier={doc.reference_number}
-                description="Flag for ARTA non-compliance investigation and expedited review."
-                headerClassName="bg-rose-50/70"
-                maxWidth="max-w-md"
-                formProps={{ onSubmit: handleEscalate }}
-                footer={
-                    <>
-                        <button type="button" onClick={() => setEscalateOpen(false)} className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">Cancel</button>
-                        <button type="submit" disabled={!escalateReason.trim() || isSaving} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 transition-colors disabled:opacity-60">Submit Escalation</button>
-                    </>
-                }
-            >
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Escalation Justification</label>
-                <textarea
-                    rows={3}
-                    value={escalateReason}
-                    onChange={(e) => setEscalateReason(e.target.value)}
-                    placeholder="Please provide justification for this escalation..."
-                    className="w-full rounded-lg border border-rose-200 bg-rose-50/30 p-2.5 text-sm text-slate-900 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-                />
-            </BaseModal>
 
             <DocumentCorrectionModal
                 open={correctionOpen}

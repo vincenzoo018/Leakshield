@@ -37,7 +37,7 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
 
             <PageHeader
                 title="CART Dashboard"
-                description={`Processing time and escalations across all offices, measured against each document's ARTA period (in ${dayUnit(rules)}).`}
+                description={`Processing time and overdue documents across all offices, measured against each document's ARTA period (in ${dayUnit(rules)}).`}
             />
 
             <div className="space-y-5 pb-10">
@@ -52,11 +52,11 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
                 {/* Exceptions */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                     <StatCard title="Near deadline" value={summary.near} sublabel="Approaching or due today" icon={<AlarmClock className="h-4 w-4 text-amber-600" />} href="/cart/escalations?view=near" />
-                    <StatCard title="Delayed" value={summary.overdue} sublabel="Past the processing period" icon={<AlertTriangle className="h-4 w-4 text-red-600" />} href="/cart/escalations?view=delayed" />
-                    <StatCard title="Escalations" value={summary.escalated} sublabel="Active ARTA escalations" icon={<ShieldAlert className="h-4 w-4 text-rose-700" />} href="/cart/escalations?view=escalated" />
+                    <StatCard title="Overdue" value={summary.overdue} sublabel="Past the processing period" icon={<AlertTriangle className="h-4 w-4 text-red-600" />} href="/cart/escalations?view=delayed" />
+                    <StatCard title="Notices open" value={summary.escalated} sublabel="Overdue notices not yet closed" icon={<ShieldAlert className="h-4 w-4 text-rose-700" />} href="/cart/escalations?view=escalated" />
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+                <div className="tng-snap grid grid-cols-1 gap-5 lg:grid-cols-5">
                     {/* Documents grouped by processing status */}
                     <Panel title="Processing status" description="All documents by ARTA processing status" className="lg:col-span-2" bodyClassName="p-4 sm:p-5">
                         {statusTotal === 0 ? (
@@ -100,10 +100,10 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
                         )}
                     </Panel>
 
-                    {/* Recently escalated */}
+                    {/* Recent overdue notices */}
                     <Panel
-                        title="Recently escalated"
-                        description="Latest escalation events recorded by the ARTA monitor"
+                        title="Recent overdue notices"
+                        description="Latest notices sent to the people holding late documents"
                         className="lg:col-span-3"
                         aside={
                             <Link href="/cart/escalations?view=escalated" className="text-xs font-medium text-[#0066cc] hover:underline">
@@ -112,7 +112,7 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
                         }
                     >
                         {recentEscalations.length === 0 ? (
-                            <EmptyState icon={ShieldCheck} title="No escalations" message="Documents that pass their processing period will appear here." />
+                            <EmptyState icon={ShieldCheck} title="No overdue notices" message="Documents that pass their processing period will appear here." />
                         ) : (
                             <ul className="divide-y divide-slate-100">
                                 {recentEscalations.map(({ escalation, document }) => (
@@ -130,7 +130,7 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
                                         <div className="shrink-0 text-right">
                                             <p className="text-xs text-slate-500">{timeAgo(escalation.escalated_at)}</p>
                                             <p className={cn('text-[11px] font-medium', escalation.status === 'active' ? 'text-rose-700' : 'text-emerald-700')}>
-                                                {escalation.status === 'active' ? 'Active' : 'Resolved'}
+                                                {escalation.status === 'active' ? 'Open' : 'Closed'}
                                             </p>
                                         </div>
                                     </li>
@@ -153,8 +153,8 @@ export default function CartDashboard({ summary, byStatus, byDepartment, recentE
                                             <th className={tableStyles.th}>Department</th>
                                             <th className={cn(tableStyles.th, 'text-right')}>Active</th>
                                             <th className={cn(tableStyles.th, 'text-right')}>Near</th>
-                                            <th className={cn(tableStyles.th, 'text-right')}>Delayed</th>
-                                            <th className={cn(tableStyles.th, 'hidden text-right sm:table-cell')}>Escalated</th>
+                                            <th className={cn(tableStyles.th, 'text-right')}>Overdue</th>
+                                            <th className={cn(tableStyles.th, 'hidden text-right sm:table-cell')}>Notices open</th>
                                         </tr>
                                     </thead>
                                     <tbody>

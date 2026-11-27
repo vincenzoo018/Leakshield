@@ -88,8 +88,8 @@ export function RouteActions({ page, isHolder }: { page: DocumentPage; isHolder:
         );
     }
 
-    // External route finished, or deemed approved by law: Receiving releases it to the applicant
-    if ((status === 'approved' || status === 'deemed_approved') && info.ends_with === 'release') {
+    // External route finished: Receiving releases it to the applicant
+    if (status === 'approved' && info.ends_with === 'release') {
         return (
             <>
                 <button
@@ -98,8 +98,7 @@ export function RouteActions({ page, isHolder }: { page: DocumentPage; isHolder:
                 >
                     Release to Applicant
                 </button>
-                {/* Approved by law: it can no longer be sent back */}
-                {status !== 'deemed_approved' && <ReturnButton page={page} />}
+                <ReturnButton page={page} />
             </>
         );
     }

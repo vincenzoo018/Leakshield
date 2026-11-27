@@ -31,6 +31,7 @@ type Props = {
     departments?: { department_id: number; department_name: string }[];
     query: string;
     notFound: boolean;
+    internal?: boolean;
     recent: Recent[];
 };
 
@@ -50,7 +51,7 @@ function duration(hours: number): string {
 }
 
 /** Receiving → Location Map of a document (or the search to find one) */
-export default function LocationMap({ document: doc, path = [], physical = [], departments = [], query, notFound, recent }: Props) {
+export default function LocationMap({ document: doc, path = [], physical = [], departments = [], query, notFound, internal = false, recent }: Props) {
     const [q, setQ] = useState(query);
     const current = physical[0] ?? null;
     const holderOfficeId = departments.find(d => d.department_name === doc?.holder_office)?.department_id;
@@ -102,7 +103,13 @@ export default function LocationMap({ document: doc, path = [], physical = [], d
 
                 {!doc && (
                     <div className="space-y-4">
-                        {notFound && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No document has the number “{query}”.</p>}
+                        {notFound && (
+                            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                {internal
+                                    ? `“${query}” is an internal document. Its location is visible only to the offices handling it.`
+                                    : `No document has the number “${query}”.`}
+                            </p>
+                        )}
                         <section className="rounded-lg border border-slate-200 bg-white">
                             <h2 className="border-b border-slate-200 px-5 py-3.5 text-[15px] font-semibold text-slate-900">Documents in process</h2>
                             {recent.length === 0 ? (
@@ -127,7 +134,7 @@ export default function LocationMap({ document: doc, path = [], physical = [], d
                 )}
 
                 {doc && (
-                    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+                    <div className="tng-snap grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
                         <div className="flex min-w-0 flex-col gap-6 xl:col-span-7">
                             <section className="rounded-lg border border-slate-200 bg-white">
                                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5">

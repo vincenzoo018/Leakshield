@@ -2,8 +2,8 @@ import { useState, useMemo } from 'react';
 import { Head, router } from '@inertiajs/react';
 import TrackngoLayout from '@/layouts/trackngo/TrackngoLayout';
 import { StatCard } from '@/components/trackngo/StatCard';
-import { DeemedApprovedPanel, PendingOrdinancesPanel } from '@/components/trackngo/CompliancePanels';
-import type { DeemedApproved, PendingOrdinance } from '@/components/trackngo/CompliancePanels';
+import { PendingOrdinancesPanel } from '@/components/trackngo/CompliancePanels';
+import type { PendingOrdinance } from '@/components/trackngo/CompliancePanels';
 import {
     FileText,
     CheckCircle2,
@@ -108,9 +108,6 @@ export interface DashboardProps {
     departments?: DepartmentOption[];
     /** Mayor / Acting Mayor: ordinances and resolutions to sign or veto (LGC Sec. 54) */
     pendingOrdinances?: PendingOrdinance[];
-    /** Admin: documents deemed approved by law */
-    deemedApproved?: DeemedApproved[];
-    deemedApprovedTotal?: number;
 }
 
 export default function UnifiedDashboard({
@@ -143,8 +140,6 @@ export default function UnifiedDashboard({
     filters = { range: 'all', department: 'all' },
     departments = [],
     pendingOrdinances,
-    deemedApproved,
-    deemedApprovedTotal = 0,
 }: DashboardProps) {
     const [selectedRange, setSelectedRange] = useState(filters.range || 'all');
     const [selectedDept, setSelectedDept] = useState(filters.department || 'all');
@@ -530,13 +525,12 @@ export default function UnifiedDashboard({
                     />
                 </div>
 
-                {/* ── LEGAL DEADLINES: the Mayor's ordinances to act on, the Admin's deemed approvals ── */}
+                {/* ── LEGAL DEADLINES: the Mayor's ordinances to sign or veto ── */}
                 {pendingOrdinances && <PendingOrdinancesPanel items={pendingOrdinances} role={currentRole} />}
-                {deemedApproved && <DeemedApprovedPanel items={deemedApproved} total={deemedApprovedTotal} />}
 
                 {/* ── LIVE KPI DATA VISUALIZATIONS SECTION (CHART.JS) ───────── */}
                 {/* Row 1: Department Bottlenecks (Bar Graph) & Workflow Status Distribution (Donut Chart) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="tng-snap grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Chart 1: Department Bottlenecks (Bar Graph) */}
                     <div className="rounded-2xl border border-[var(--tng-slate-200)] bg-white p-6 shadow-xs flex flex-col hover:border-blue-300 transition-colors">
                         <div className="mb-4">

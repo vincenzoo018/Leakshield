@@ -124,9 +124,12 @@ export function StepProgress({
             : 'external'
     );
 
-    const isSlaBreached = propIsSlaBreached !== undefined
-        ? propIsSlaBreached
-        : Boolean(doc?.is_escalated || (doc?.arta_days_left !== undefined && doc?.arta_days_left < 0) || doc?.status === 'overdue');
+    // A record-only view (the clerk on an internal document) never hints at the deadline
+    const isSlaBreached = doc?.record_only
+        ? false
+        : propIsSlaBreached !== undefined
+            ? propIsSlaBreached
+            : Boolean(doc?.is_escalated || (doc?.arta_days_left !== undefined && doc?.arta_days_left < 0) || doc?.status === 'overdue');
 
     // Route-based documents bring their own steps from the server (one per person; never longer after a return)
     const routeSteps: RouteStepInfo[] | undefined = Array.isArray(doc?.route_info?.steps) ? doc.route_info.steps : undefined;
@@ -138,12 +141,11 @@ export function StepProgress({
     const steps = resolveSteps(processType);
     const isReleased = ['completed', 'released', 'archived'].includes((doc?.status || '').toLowerCase());
     const isReturned = (doc?.status || '').toLowerCase() === 'returned';
-    // Vetoed: it stopped at the step it was on (the rest is not reached). Deemed approved: only the release is left.
+    // Vetoed: it stopped at the step it was on (the rest is not reached)
     const isVetoed = (doc?.status || '').toLowerCase() === 'vetoed';
-    const isDeemed = (doc?.status || '').toLowerCase() === 'deemed_approved';
     const effectiveStep = resolveCurrentStep(doc, processType, currentStep);
     const stoppedAt = Math.max(1, Math.min(effectiveStep, steps.length));
-    const clampedStep = isReleased ? steps.length + 1 : isDeemed ? steps.length : stoppedAt;
+    const clampedStep = isReleased ? steps.length + 1 : stoppedAt;
     const uploaderName = submitterName ?? doc?.submitter_name ?? doc?.submitter?.name ?? doc?.sender ?? 'Sender';
     const currentHolder = currentHolderName ?? doc?.current_holder_name ?? doc?.current_holder?.name ?? doc?.current_holder_department?.department_name;
 
@@ -167,7 +169,7 @@ export function StepProgress({
             <div className="flex w-full min-w-max items-start px-2">
                 {steps.map((step, idx) => {
                     const stepNum = idx + 1;
-                    const isSkipped = (isVetoed && stepNum > stoppedAt) || (isDeemed && stepNum > 1 && stepNum >= stoppedAt && stepNum < steps.length);
+                    const isSkipped = isVetoed && stepNum > stoppedAt;
                     const isCompleted = !isSkipped && stepNum < clampedStep;
                     // The step where it was vetoed stays marked (red) so the bar shows where it stopped
                     const isCurrent = !isSkipped && stepNum === clampedStep;
@@ -181,7 +183,7 @@ export function StepProgress({
                             : isSkipped
                                 ? 'Not reached'
                                 : isCurrent
-                                    ? (isDeemed ? 'Deemed approved · for release' : isReturned ? `Returned to ${currentHolder || 'sender'}` : isSlaBreached ? 'Overdue' : (currentHolder || 'In progress'))
+                                    ? (isReturned ? `Returned to ${currentHolder || 'sender'}` : isSlaBreached ? 'Overdue' : (currentHolder || 'In progress'))
                                     : isCompleted ? actor : null;
 
                     return (
@@ -192,7 +194,7 @@ export function StepProgress({
                             label={step.label}
                             actor={step.role}
                             status={isSkipped ? 'skipped' : isCompleted ? 'done' : isCurrent ? 'current' : 'pending'}
-                            tone={isCurrent && isDeemed ? 'success' : isCurrent && (isVetoed || isReturned || (isSlaBreached && !isVetoed)) ? 'danger' : 'normal'}
+                            tone={isCurrent && (isVetoed || isReturned || (isSlaBreached && !isVetoed)) ? 'danger' : 'normal'}
                             detail={detail}
                             at={at}
                             connectorDone={isCompleted}

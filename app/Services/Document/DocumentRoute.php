@@ -29,7 +29,7 @@ class DocumentRoute
     public const DONE = 'done';
     public const CURRENT = 'current';
     public const PENDING = 'pending';
-    /** Not reached: the document was deemed approved or vetoed before this person acted */
+    /** Not reached: the document was vetoed before this person acted */
     public const SKIPPED = 'skipped';
 
     /** Live status tones of the current step */
@@ -86,7 +86,7 @@ class DocumentRoute
         $status = strtolower((string) $document->status);
         $closed = $document->isClosed();
         $vetoed = $status === Document::STATUS_VETOED;
-        $stopped = $vetoed || $document->isDeemedApproved();
+        $stopped = $vetoed;
         $clerkIds = User::whereHas('role', fn ($q) => $q->where('role_name', 'Receiving Clerk'))->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         // Returns made from each place on the route (an OIC returns from the official's place)
@@ -185,7 +185,7 @@ class DocumentRoute
 
         return match (true) {
             $status === 'returned'                       => ["Returned to {$holder} for correction", self::TONE_DANGER],
-            $document->isDeemedApproved()                => ['Deemed approved (' . $document->deemed_approval_basis . ') · for release', self::TONE_SUCCESS],
+
             $status === 'approved'                       => ['Approved · ready for release', self::TONE_SUCCESS],
             $lastSlip?->action === 'resubmit' && in_array($status, ['sent', 'submitted', 'pending'], true)
                                                          => ['Corrected · back for review', self::TONE_WARNING],

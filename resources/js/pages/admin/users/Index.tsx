@@ -376,7 +376,7 @@ export default function UserAccounts({ dbUsers = [], dbDepartments = [], dbRoles
                 </div>
 
                 {/* Table with Clean Styling, Alternating Row Colors, and Pagination */}
-                <div className="w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                <div className="tng-snap w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                     <div className="w-full overflow-x-auto">
                         <table className="w-full text-left border-collapse text-[13px] text-[var(--tng-slate-700)]">
                             <thead className="bg-[var(--tng-slate-50)] text-[14px] font-normal text-slate-600 border-b border-[var(--tng-slate-200)]">
@@ -889,7 +889,7 @@ function CreateUserModal({
                     password: { label: 'Initial Password', required: true, placeholder: '••••••••' },
                     assignmentDescription: 'Assign system permissions tier and governing department unit.',
                     contactDescription: 'Mobile phone for automated SMS notifications and account availability.',
-                    mobileDescription: 'Used for urgent escalation alerts',
+                    mobileDescription: 'Used for overdue notices and other SMS alerts',
                     activeLabel: 'Active (Full System Access)',
                     inactiveLabel: 'Inactive (Access Suspended)',
                     examples: true,

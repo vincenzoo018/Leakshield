@@ -106,21 +106,21 @@ class NotificationService
             if ($doc->is_escalated) {
                 $severity = 'escalated';
                 $icon = '⚡';
-                $title = "Escalated: {$doc->reference_number}";
-                $toastMessage = "Document {$doc->reference_number} auto-flagged for corrective action.";
+                $title = "Overdue notice: {$doc->reference_number}";
+                $toastMessage = "Document {$doc->reference_number} is overdue. Please act on it.";
                 $escalatedCount++;
             } elseif ($now->gt($dueDateCarbon)) {
                 $severity = 'overdue';
                 $icon = '❗';
-                $title = "SLA Breached: {$doc->reference_number}";
-                $toastMessage = "Document {$doc->reference_number} has exceeded SLA deadline.";
+                $title = "Overdue: {$doc->reference_number}";
+                $toastMessage = "Document {$doc->reference_number} is past its deadline.";
                 $overdueCount++;
             } elseif ($diffDays <= 2 || $diffHours <= 48) {
                 $severity = 'warning';
                 $icon = '⚠';
                 $timeLeft = $diffDays > 0 ? "{$diffDays} day" . ($diffDays > 1 ? 's' : '') : max(1, (int) round($diffHours)) . "h";
                 $title = "Approaching Deadline ({$timeLeft} left): {$doc->reference_number}";
-                $toastMessage = "Document {$doc->reference_number} is approaching SLA ({$timeLeft} left).";
+                $toastMessage = "Document {$doc->reference_number} is near its deadline ({$timeLeft} left).";
                 $warningCount++;
             }
 
@@ -239,14 +239,20 @@ class NotificationService
     private static function logDeadlineStatusChangeIfNeeded(Document $doc, string $severity, Carbon $dueDate): void
     {
         $today = Carbon::today();
+        // Plain words (and distinct, so today's entry for the same status is found again)
+        $severityLabel = match ($severity) {
+            'warning'   => 'Near deadline',
+            'overdue'   => 'Past deadline',
+            'escalated' => 'Overdue notice sent',
+            default     => ucfirst($severity),
+        };
         $existingLog = AuditTrail::where('document_id', $doc->document_id)
             ->where('action', 'Deadline Status Change')
-            ->where('description', 'like', "%{$severity}%")
+            ->where('description', 'like', "%{$severityLabel}%")
             ->whereDate('timestamp', $today)
             ->exists();
 
         if (!$existingLog) {
-            $severityLabel = ucfirst($severity);
             AuditTrail::create([
                 'category'     => 'action',
                 'document_id'  => $doc->document_id,
@@ -255,7 +261,7 @@ class NotificationService
                 'user_role'    => 'System / ARTA Monitor',
                 'department'   => $doc->department->department_name ?? 'City Government of Mati',
                 'action'       => 'Deadline Status Change',
-                'description'  => "Document {$doc->reference_number} transitioned to SLA status: {$severityLabel}. Target Due Date: {$dueDate->format('M d, Y')}.",
+                'description'  => "Deadline status of {$doc->reference_number}: {$severityLabel} (due {$dueDate->format('M d, Y')}).",
                 'ip_address'   => request()->ip() ?? '127.0.0.1',
                 'timestamp'    => now(),
             ]);

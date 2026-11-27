@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { EscalationLevel, MonitorRow, MonitorStatus } from '@/lib/cart';
-import { LEVEL_HINT, LEVEL_STYLE, MONITOR_STATUS, remainingLabel } from '@/lib/cart';
+import { LEVEL_HINT, LEVEL_LABEL, LEVEL_STYLE, MONITOR_STATUS, remainingLabel } from '@/lib/cart';
 import { cn } from '@/lib/utils';
 
 /** Building blocks shared by the CART pages, so every module reads the same way. */
@@ -71,12 +71,12 @@ export function LevelBadge({ level }: { level: EscalationLevel | null | undefine
 
     return (
         <span title={LEVEL_HINT[level]} className={cn('inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset', LEVEL_STYLE[level])}>
-            {level}
+            {LEVEL_LABEL[level] ?? level}
         </span>
     );
 }
 
-/** Elapsed vs allowed processing time (WD of L), coloured by the time status */
+/** Days taken vs days allowed, coloured by the time status */
 export function TimeMeter({ row, className }: { row: Pick<MonitorRow, 'elapsed_days' | 'allowed_days' | 'arta_status' | 'is_closed' | 'remaining_days' | 'overdue_days' | 'completed_late'>; className?: string }) {
     const percent = row.allowed_days > 0 ? Math.min(100, (row.elapsed_days / row.allowed_days) * 100) : 100;
     const config = MONITOR_STATUS[row.arta_status];

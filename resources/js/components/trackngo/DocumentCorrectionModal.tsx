@@ -59,13 +59,18 @@ export function DocumentCorrectionModal({ open, onClose, document: doc, returnRe
 
     // Several files at once (picker or drop); wrong types, oversized files and files past the limit are refused with the reason
     const addFiles = (list: FileList | null) => {
+        // Copy the files first: clearing the input empties its FileList in place (Chrome / Edge), which left nothing to add
+        const picked = Array.from(list ?? []);
+
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
         }
-        if (!list) {
+
+        if (!picked.length) {
             return;
         }
-        const { accepted, problems } = acceptFiles(files, Array.from(list), uploadLimits);
+
+        const { accepted, problems } = acceptFiles(files, picked, uploadLimits);
         setErrorMessage(problems.length ? problems.join(' ') : null);
         if (accepted.length) {
             setFiles(prev => [...prev, ...accepted]);

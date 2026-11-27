@@ -9,13 +9,13 @@ class ArtaMonitorCommand extends Command
 {
     protected $signature = 'arta:monitor';
 
-    protected $description = 'Evaluate active documents against their ARTA processing period and record escalations / CART alerts';
+    protected $description = 'Check active documents against their ARTA processing period; send overdue notices (SMS + email) and CART alerts';
 
     public function handle(ArtaMonitor $monitor): int
     {
         $stats = $monitor->run();
 
-        $this->info("Escalations recorded: {$stats['escalated']}, alerts raised: {$stats['alerts']}, escalations closed: {$stats['closed']}.");
+        $this->info("Overdue notices sent: {$stats['escalated']}, alerts raised: {$stats['alerts']}, notices closed: {$stats['closed']}.");
 
         return self::SUCCESS;
     }

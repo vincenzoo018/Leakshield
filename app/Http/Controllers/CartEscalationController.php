@@ -26,13 +26,13 @@ class CartEscalationController extends Controller
     }
 
     /**
-     * Mark an escalated document as resolved.
+     * Close a document's overdue notice.
      */
     public function resolve(Request $request, $id): RedirectResponse
     {
         $actor = $request->user() ?: auth()->user();
         $this->escalationService->resolveEscalation((int) $id, $request->all(), $actor, $request->ip());
 
-        return redirect()->back()->with('success', 'Document escalation status has been marked as resolved.');
+        return redirect()->back()->with('success', 'Overdue notice closed.');
     }
 }

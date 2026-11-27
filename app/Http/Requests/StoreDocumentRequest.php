@@ -89,8 +89,9 @@ class StoreDocumentRequest extends FormRequest
     }
 
     /**
-     * The applicant's contact details as stored (also used by Edit Metadata): PH mobile numbers arrive as 0917…,
-     * 63917… or +63917… (with spaces / dashes) and become the plain 09XXXXXXXXX; emails are trimmed and lower-case.
+     * The applicant's details as stored (also used by Edit Metadata): PH mobile numbers arrive as 0917…, 63917… or
+     * +63917… (with spaces / dashes) and become the plain 09XXXXXXXXX; emails are trimmed and lower-case; names start
+     * every word with a capital ("juan dela cruz" → "Juan Dela Cruz").
      *
      * @param  array<string, mixed>  $client
      * @return array<string, mixed>
@@ -103,8 +104,19 @@ class StoreDocumentRequest extends FormRequest
         if (array_key_exists('email', $client)) {
             $client['email'] = EmailAddress::normalizeInput($client['email']);
         }
+        foreach (['first_name', 'middle_name', 'last_name', 'representative_name'] as $field) {
+            if (isset($client[$field]) && is_string($client[$field])) {
+                $client[$field] = self::capitalizeName($client[$field]);
+            }
+        }
 
         return $client;
+    }
+
+    /** First letter of every word in capitals, the rest as typed (mirrors capitalizeWords in resources/js/lib/form-rules.ts) */
+    public static function capitalizeName(string $name): string
+    {
+        return (string) preg_replace_callback('/(^|[\s.\-])(\p{Ll})/u', fn (array $m) => $m[1] . mb_strtoupper($m[2]), $name);
     }
 
     /**
@@ -181,7 +193,8 @@ class StoreDocumentRequest extends FormRequest
                 'client.province'            => 'required|string|max:100',
                 // The applicant is texted when the document is ready for pickup and when it is released
                 'client.contact_number'      => ['required', 'string', new PhilippineMobileNumber()],
-                'client.email'               => 'nullable|' . EmailAddress::RULE . '|max:100',
+                // Required: SMS and email are how the client is reached about the document
+                'client.email'               => 'required|' . EmailAddress::RULE . '|max:100',
                 'client.id_type'             => 'nullable|string|max:50',
                 'client.id_number'           => 'nullable|required_with:client.id_type|string|max:50',
                 'client.receipt_mode'        => 'required|in:' . implode(',', self::RECEIPT_MODES),
@@ -239,6 +252,7 @@ class StoreDocumentRequest extends FormRequest
             'client.middle_name.regex'         => 'The middle name may only contain letters, spaces, periods, apostrophes and hyphens.',
             'client.last_name.regex'           => 'The last name may only contain letters, spaces, periods, apostrophes and hyphens.',
             'client.representative_name.regex' => 'The representative name may only contain letters, spaces, periods, apostrophes and hyphens.',
+            'client.email.required'            => 'The client\'s email address is required: it is how the client is reached about the document.',
         ];
     }
 

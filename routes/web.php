@@ -33,7 +33,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/documents/{id}/receive', [\App\Http\Controllers\DocumentController::class, 'receive'])->name('documents.receive');
         Route::post('/documents/{id}/review', [\App\Http\Controllers\DocumentController::class, 'review'])->name('documents.review');
         Route::post('/documents/{id}/endorse', [\App\Http\Controllers\DocumentController::class, 'endorse'])->name('documents.endorse');
-        Route::post('/documents/{id}/escalate', [\App\Http\Controllers\DocumentController::class, 'escalate'])->name('documents.escalate');
+
         Route::post('/documents/{id}/link', [\App\Http\Controllers\DocumentController::class, 'link'])->name('documents.link');
         Route::post('/documents/{id}/release', [\App\Http\Controllers\DocumentController::class, 'releaseToApplicant'])->name('documents.release');
         // Final internal step: current holder forwards the reviewed document to the Receiving Clerk (holder-guarded in DocumentService)
@@ -201,9 +201,6 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/oic', [\App\Http\Controllers\Admin\OicDesignationController::class, 'store']);
         Route::post('/oic/{id}/end', [\App\Http\Controllers\Admin\OicDesignationController::class, 'end'])->whereNumber('id');
 
-        // Deemed-approval check on demand (it also runs every five minutes from the scheduler)
-        Route::post('/deemed-approvals/run', [\App\Http\Controllers\DocumentComplianceController::class, 'runDeemedApprovals']);
-
         Route::get('/compliance-reports', [\App\Http\Controllers\ReportController::class, 'index']);
         Route::get('/notifications/sms', [\App\Http\Controllers\Admin\SmsDashboardController::class, 'index']);
         Route::get('/notifications/email', [\App\Http\Controllers\Admin\EmailDashboardController::class, 'index']);
@@ -233,7 +230,6 @@ Route::middleware(['auth', 'active'])->group(function () {
         // Document Actions
         $documentActions([
             'endorse'  => 'endorse',
-            'escalate' => 'escalate',
             'link'     => 'link',
             'release'  => 'releaseToApplicant',
         ]);
@@ -252,7 +248,6 @@ Route::middleware(['auth', 'active'])->group(function () {
             'review'        => 'review',
             // Mayor-origin internal step 6: Dept Head forwards the reviewed document to the Receiving Clerk
             'approve-route' => 'approveAndRouteToReceiving',
-            'escalate'      => 'escalate',
             'link'          => 'link',
         ]);
     });

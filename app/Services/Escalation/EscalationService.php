@@ -177,7 +177,7 @@ class EscalationService implements EscalationServiceInterface
     public function resolveEscalation(int $documentId, array $data, User $actor, ?string $ipAddress = null): void
     {
         $document = Document::findOrFail($documentId);
-        $notes = $data['notes'] ?? 'Escalation resolved by compliance officer.';
+        $notes = $data['notes'] ?? 'Overdue notice closed by the compliance officer.';
 
         $document->update([
             'is_escalated' => false,
@@ -185,8 +185,8 @@ class EscalationService implements EscalationServiceInterface
 
         $this->auditTrailService->logDocumentAction(
             document: $document,
-            action: 'Resolve Escalation',
-            description: "CART Compliance Officer {$actor->name} marked escalation as resolved. Action notes: {$notes}",
+            action: 'Notice Closed',
+            description: "Overdue notice closed by {$actor->name}. Notes: {$notes}",
             actor: $actor,
             ipAddress: $ipAddress
         );

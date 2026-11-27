@@ -14,10 +14,11 @@ use Carbon\Carbon;
  */
 class CartActivityService
 {
-    /** Audit actions written by escalation and monitoring, as opposed to the document workflow */
+    /** Audit actions written by overdue notices and monitoring, as opposed to the document workflow (old names kept for older entries) */
     public const MONITORING_ACTIONS = [
-        'escalated', 'ARTA Escalation', 'Resolve Escalation', 'Escalation Closed', 'CART Follow-up',
-        'Deadline Status Change', 'Inactivity Alert', 'Deadline Changed',
+        'Reported to CART', 'Overdue Notice', 'Notice Closed', 'CART Follow-up',
+        'Deadline Status Change', 'Inactivity Alert', 'Deadline Changed', 'Automatic Approval Withdrawn',
+        'escalated', 'ARTA Escalation', 'Resolve Escalation', 'Escalation Closed',
     ];
 
     private const PAGE_SIZES = [20, 50, 100];

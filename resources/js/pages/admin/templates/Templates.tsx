@@ -56,9 +56,9 @@ export default function Templates() {
                             deleteTitle="Delete Record"
                         />
                     </div>
-                    <h3 className="text-lg font-semibold text-[var(--tng-slate-900)] mb-1">Escalation Warning</h3>
+                    <h3 className="text-lg font-semibold text-[var(--tng-slate-900)] mb-1">Overdue Notice</h3>
                     <p className="text-sm text-[var(--tng-slate-500)] mb-4 flex-1">
-                        Template for ARTA warning notifications when a document is near its threshold limit.
+                        Template for the notice sent when a document passes its deadline.
                     </p>
                     <div className="flex items-center justify-between text-xs font-medium text-[var(--tng-slate-500)] border-t border-[var(--tng-slate-100)] pt-4 mt-auto">
                         <span>Type: Notification</span>

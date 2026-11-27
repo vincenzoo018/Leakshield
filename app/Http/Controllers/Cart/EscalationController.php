@@ -26,12 +26,12 @@ class EscalationController extends Controller
         ]);
     }
 
-    /** Close the document's open escalation with CART's notes; the workflow itself is untouched. */
+    /** Close the document's open overdue notice with CART's notes; the workflow itself is untouched. */
     public function resolve(Request $request, int $id): RedirectResponse
     {
         $validated = $request->validate(['notes' => 'required|string|min:5|max:1000']);
         $this->monitoring->resolveEscalation($id, $request->user(), $validated['notes']);
 
-        return redirect()->back()->with('success', 'Escalation marked as resolved.');
+        return redirect()->back()->with('success', 'Overdue notice closed.');
     }
 }

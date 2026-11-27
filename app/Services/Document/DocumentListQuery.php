@@ -49,8 +49,6 @@ class DocumentListQuery
             ownDepartment: false,
             alsoVisible: fn (Builder $query) => $query->orWhere('status', 'pending_registration')
                 ->orWhere('status', 'approved')
-                // Deemed approved by law: waiting at the counter for release
-                ->orWhere('status', Document::STATUS_DEEMED_APPROVED)
                 // Internal documents are registered automatically; the clerk monitors their status and location
                 // ("Internal" tab; confidential ones show the record only)
                 ->orWhere('is_internal', true),
@@ -81,7 +79,7 @@ class DocumentListQuery
             // (route-based documents reach the Mayor only when the Mayor is on their route)
             alsoVisible: fn (Builder $query) => $query->orWhere(fn ($stage) => $stage->whereIn('current_step_index', [4, 5, 6])
                 ->where('route_based', false)
-                ->whereRaw("LOWER(status) NOT IN ('completed', 'approved', 'deemed_approved', 'vetoed')")),
+                ->whereRaw("LOWER(status) NOT IN ('completed', 'approved', 'vetoed')")),
         );
     }
 

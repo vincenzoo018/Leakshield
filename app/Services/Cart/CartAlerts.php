@@ -22,8 +22,6 @@ class CartAlerts
     public const INACTIVE = 'arta_inactive';
     public const RESOLVED = 'arta_resolved';
     public const DEADLINE_CHANGED = 'arta_deadline_changed';
-    // The period lapsed: deemed approved under RA 11032 Sec. 10 or LGC Sec. 54
-    public const DEEMED_APPROVED = 'arta_deemed_approved';
 
     /** Sent by CART to the document's current handler (shows in the handler's bell, not CART's) */
     public const FOLLOW_UP = 'arta_follow_up';
@@ -31,11 +29,10 @@ class CartAlerts
     public const LABELS = [
         self::APPROACHING      => 'Approaching deadline',
         self::DUE              => 'Deadline reached',
-        self::ESCALATED        => 'Escalated',
+        self::ESCALATED        => 'Overdue notice',
         self::INACTIVE         => 'Inactive too long',
-        self::RESOLVED         => 'Escalation resolved',
+        self::RESOLVED         => 'Notice closed',
         self::DEADLINE_CHANGED => 'Deadline changed',
-        self::DEEMED_APPROVED  => 'Deemed approved',
     ];
 
     private const SEVERITY = [
@@ -45,7 +42,6 @@ class CartAlerts
         self::INACTIVE         => 'warning',
         self::RESOLVED         => 'normal',
         self::DEADLINE_CHANGED => 'normal',
-        self::DEEMED_APPROVED  => 'escalated',
     ];
 
     private const ICONS = [
@@ -55,7 +51,6 @@ class CartAlerts
         self::INACTIVE         => '💤',
         self::RESOLVED         => '✔',
         self::DEADLINE_CHANGED => '📅',
-        self::DEEMED_APPROVED  => '⚖',
     ];
 
     public static function raise(?Document $document, string $type, string $title, ?string $actionUrl = null, bool $read = false): SystemNotification
@@ -130,7 +125,7 @@ class CartAlerts
                 'warning'            => (int) ($unread['warning'] ?? 0),
                 'overdue'            => (int) ($unread['overdue'] ?? 0),
                 'escalated'          => (int) ($unread['escalated'] ?? 0),
-                // Sidebar badge of "ARTA / Escalations": documents with an unresolved escalation
+                // Sidebar badge of "Overdue Documents": documents with an open overdue notice
                 'active_escalations' => ArtaEscalation::active()->distinct()->count('document_id'),
             ],
             'items' => $items,

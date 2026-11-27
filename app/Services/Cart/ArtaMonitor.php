@@ -15,9 +15,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Background ARTA monitor (Smart Escalation Algorithm). It evaluates every active document, records an
- * escalation event once per severity level, raises CART alerts once per level, closes escalations of
- * finished documents and writes each event to the audit trail. It never routes or changes the workflow.
+ * Background ARTA monitor (Smart Escalation Algorithm). It evaluates every active document and, once per level,
+ * sends the person holding a late document an overdue notice (1st, 2nd, Final) by SMS and email and alerts CART.
+ * It closes the notices of finished documents and writes each event to the audit trail. It never routes, approves
+ * or otherwise changes the workflow: a late document waits for its holder to act on it.
  *
  * Runs every five minutes from the scheduler (arta:monitor) and, throttled, when CART pages load.
  */
@@ -28,6 +29,7 @@ class ArtaMonitor
 
     /** Audit entries that are not a handler acting on the document */
     public const NON_HANDLER_ROLES = ['CART', self::ACTOR, 'System / ARTA Monitor'];
+
 
     public function __construct(
         protected ArtaClock $clock,
@@ -86,11 +88,9 @@ class ArtaMonitor
                 }
             }
 
-            // A handler escalated it to CART ("Escalate" action) and no escalation is open yet
+            // Flagged but no notice is open (e.g. a "Report to CART" made before that button was removed): clear it
             if ($document->is_escalated && !$hasActive) {
-                $this->recordManualEscalation($document, $timing, $now);
-                $stats['escalated']++;
-                $hasActive = true;
+                $this->flagEscalated($document, false);
             }
 
             $lastActivity = $activity[$document->document_id]['last_activity'] ?? $timing['assigned_at'];
@@ -155,10 +155,8 @@ class ArtaMonitor
         $overdue = min($timing['overdue_days'], ArtaClock::firstOverdueDay($level));
         $escalatedAt = Carbon::instance($this->clock->levelReachedOn($document, $timing['assigned_at'], $allowed, $level)->min($now))
             ->setTimezone(config('app.timezone'));
-        $reason = sprintf(
-            'Exceeded the %d-day processing period by %d day%s (WD %d > L %d).',
-            $allowed, $overdue, $overdue === 1 ? '' : 's', $allowed + $overdue, $allowed
-        );
+        $reason = sprintf('%d day%s past the %d-day processing period.', $overdue, $overdue === 1 ? '' : 's', $allowed);
+        $label = ArtaEscalation::label($level);
 
         $escalation = ArtaEscalation::create([
             'document_id'          => $document->document_id,
@@ -176,42 +174,15 @@ class ArtaMonitor
         ]);
         $this->flagEscalated($document, true);
 
-        CartAlerts::raise($document, CartAlerts::ESCALATED, "Escalated ({$level}): " . CartAlerts::reference($document) . " — {$timing['overdue_days']} day(s) overdue with {$holder}");
-        $this->log($document, 'ARTA Escalation', "Escalation level {$level} reached on " . $escalatedAt->copy()->setTimezone(config('arta.timezone'))->format('M d, Y')
-            . ". {$reason} Now {$timing['overdue_days']} day(s) overdue. Responsible: {$holder}. CART and the responsible office were notified.");
+        CartAlerts::raise($document, CartAlerts::ESCALATED, "{$label}: " . CartAlerts::reference($document) . " — {$timing['overdue_days']} day(s) overdue with {$holder}");
+        $this->log($document, 'Overdue Notice', "{$label} — overdue since " . $escalatedAt->copy()->setTimezone(config('arta.timezone'))->format('M d, Y')
+            . " ({$reason}) Now {$timing['overdue_days']} day(s) overdue. {$holder} was sent an SMS and email; CART was alerted.");
 
         // Texted and emailed once per escalation record; the monitor never records the same level twice
         $this->smsNotifier->escalated($document, $escalation);
         $this->emailNotifier->escalated($document, $escalation);
     }
 
-    /** Recorded from the handler's own "Escalate to CART" action, which is already in the audit trail */
-    private function recordManualEscalation(Document $document, array $timing, Carbon $now): void
-    {
-        $request = AuditTrail::with('user')
-            ->where('document_id', $document->document_id)
-            ->whereRaw('LOWER(action) = ?', ['escalated'])
-            ->orderByDesc('timestamp')
-            ->first();
-        $justification = $request ? trim((string) preg_replace('/^.*Justification:\s*/s', '', (string) $request->description)) : '';
-        $by = $request?->user?->name;
-
-        ArtaEscalation::create([
-            'document_id'          => $document->document_id,
-            'arta_threshold'       => $timing['allowed_days'],
-            'days_elapsed'         => $timing['elapsed_days'],
-            'overdue_days'         => $timing['overdue_days'],
-            'escalation_level'     => ArtaEscalation::LEVEL_MANUAL,
-            'reason'               => mb_substr(($by ? "Escalated to CART by {$by}" : 'Escalated to CART') . ($justification !== '' ? ": {$justification}" : '.'), 0, 255),
-            'notified_user_id'     => $document->current_holder_id,
-            'holder_department_id' => $document->current_holder_department_id,
-            'notification_sent'    => true,
-            'resolved'             => false,
-            'escalated_at'         => $request?->timestamp ?? $now,
-        ]);
-
-        CartAlerts::raise($document, CartAlerts::ESCALATED, 'Escalated to CART' . ($by ? " by {$by}" : '') . ': ' . CartAlerts::reference($document));
-    }
 
     private function raiseDeadlineAlert(Document $document, array $timing, string $type): void
     {
@@ -239,7 +210,7 @@ class ArtaMonitor
         return $lastActivity->diffInHours($now) >= 24 * (int) config('arta.inactivity_days', 2);
     }
 
-    /** Escalations of documents that have since been completed are closed automatically */
+    /** Overdue notices of documents that have since been completed are closed automatically */
     private function closeFinished(Carbon $now): int
     {
         $open = ArtaEscalation::active()
@@ -250,18 +221,14 @@ class ArtaMonitor
 
         foreach ($open as $escalations) {
             $document = $escalations->first()->document;
-            $outcome = match (strtolower((string) $document->status)) {
-                Document::STATUS_DEEMED_APPROVED => 'deemed approved',
-                Document::STATUS_VETOED          => 'vetoed',
-                default                          => 'completed',
-            };
+            $outcome = strtolower((string) $document->status) === Document::STATUS_VETOED ? 'vetoed' : 'completed';
             ArtaEscalation::whereIn('escalation_id', $escalations->pluck('escalation_id'))->update([
                 'resolved'         => true,
-                'resolved_at'      => $document->deemed_approved_at ?? $document->completed_at ?? $now,
+                'resolved_at'      => $document->completed_at ?? $now,
                 'resolution_notes' => "Closed automatically: the document was {$outcome}.",
             ]);
             $this->flagEscalated($document, false);
-            $this->log($document, 'Escalation Closed', "Open escalation closed automatically because the document was {$outcome}.");
+            $this->log($document, 'Notice Closed', "Open overdue notice closed automatically because the document was {$outcome}.");
         }
 
         return $open->count();

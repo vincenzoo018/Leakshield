@@ -28,10 +28,9 @@ class DocumentSmsNotifier
     public const RELEASED = 'document_released';
     public const ESCALATED = 'arta_escalation';
     public const EXTENDED = 'processing_extended';
-    public const DEEMED_APPROVED = 'deemed_approved';
     public const TEST = 'test';
 
-    /** Automatic ARTA levels; a handler's own "Escalate to CART" (Manual) is not texted back to them */
+    /** Automatic notice levels; a handler's own "Report to CART" (Manual) is not texted back to them */
     private const SMS_LEVELS = [ArtaEscalation::LEVEL_WARNING, ArtaEscalation::LEVEL_CRITICAL, ArtaEscalation::LEVEL_OVERDUE];
 
     public function __construct(
@@ -91,16 +90,8 @@ class DocumentSmsNotifier
         });
     }
 
-    /** No action within the processing period (RA 11032 Sec. 10): the applicant, as for a normal approval. */
-    public function deemedApproved(Document $document): void
-    {
-        $this->afterCommit(function () use ($document) {
-            $this->notifyApplicant($document, self::DEEMED_APPROVED, 'deemed-approved',
-                "TrackNGo: Your document {$this->applicantRef($document)} is deemed approved under RA 11032 and is ready for release at the Receiving Section, City Hall of Mati.");
-        });
-    }
 
-    /** ARTA escalation level reached: the current handler (or the office head when an office holds it). */
+    /** Overdue notice (1st, 2nd, Final): the person holding the document (or the office head when an office holds it). */
     public function escalated(Document $document, ArtaEscalation $escalation): void
     {
         $this->afterCommit(function () use ($document, $escalation) {
@@ -116,7 +107,8 @@ class DocumentSmsNotifier
                 "escalation:{$escalation->escalation_id}:user:{$handler->id}",
                 $handler->mobile_number,
                 $handler->name,
-                "TrackNGo: Document {$this->staffRef($document)} has passed its processing deadline and was escalated ({$escalation->escalation_level}). Please act on it in TrackNGo.",
+                "TrackNGo: Document {$this->staffRef($document)} is {$escalation->overdue_days} day(s) overdue ("
+                    . strtolower(ArtaEscalation::label($escalation->escalation_level)) . '). Please act on it in TrackNGo.',
                 $document,
                 $handler->id,
             );

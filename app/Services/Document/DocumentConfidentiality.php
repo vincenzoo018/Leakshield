@@ -10,8 +10,9 @@ use App\Models\User;
  *  - every document: the people involved in it — its filer, the holder (and the holding office while unassigned),
  *    the owning office, the people / offices on its routing slips and route, its signatories, the official an OIC
  *    holds it for;
- *  - normal documents also: the Receiving Clerk (registers and monitors them), the Admin and CART (monitoring);
- *  - confidential documents: the involved people only — never the Receiving Clerk.
+ *  - normal documents also: the Receiving Clerk (registers and monitors external ones), the Admin and CART (monitoring);
+ *  - confidential documents: the involved people only — never the Receiving Clerk;
+ *  - internal documents: never the Receiving Clerk either (record only, see Document::isRecordOnlyFor).
  * Everyone else sees a summary only: reference / tracking number, office, dates and status, titled
  * "Restricted Document" (or "Confidential Document").
  *
@@ -79,8 +80,12 @@ class DocumentConfidentiality
             return true;
         }
         if (in_array($user->role?->role_name, self::MONITORING_ROLES, true)) {
-            // The clerk monitors the route but never opens a confidential document
-            return !$confidential || (!$user->hasRole('Receiving Clerk') && $this->isInvolved($document, $user, false));
+            // The clerk monitors the route but never opens a confidential or an internal document
+            if ($user->hasRole('Receiving Clerk')) {
+                return !$confidential && !$document->isRecordOnlyFor($user);
+            }
+
+            return !$confidential || $this->isInvolved($document, $user, false);
         }
 
         return $this->isInvolved($document, $user, !$confidential);

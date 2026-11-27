@@ -317,7 +317,7 @@ export default function ArchivedDocumentsIndex() {
                 </div>
 
                 {/* ── Main Data Table ────────────────────────────────────── */}
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="tng-snap overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                     <div className="overflow-x-auto w-full">
                         <table className="w-full text-left border-collapse text-[13px] text-slate-700">
                             <thead className="border-b border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)]">

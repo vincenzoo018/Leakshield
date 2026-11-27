@@ -185,7 +185,7 @@ class CartMonitoringTest extends TestCase
         $this->assertTrue($document->fresh()->is_escalated);
         $this->assertSame('Accepted', $document->fresh()->status, 'the workflow status is never changed');
         $this->assertSame(1, SystemNotification::where('target_role', 'CART')->where('type', CartAlerts::ESCALATED)->count());
-        $this->assertSame(1, AuditTrail::where('document_id', $document->document_id)->where('action', 'ARTA Escalation')->count());
+        $this->assertSame(1, AuditTrail::where('document_id', $document->document_id)->where('action', 'Overdue Notice')->count());
 
         // Two working days later (Tue 9 June; the weekend is not counted) OD = 3: the Critical level is recorded once as well
         Carbon::setTestNow(Carbon::parse('2026-06-09 10:00', 'Asia/Manila')->utc());
@@ -229,18 +229,20 @@ class CartMonitoringTest extends TestCase
         $this->assertSame(1, SystemNotification::where('document_id', $document->document_id)->where('type', CartAlerts::INACTIVE)->count());
     }
 
-    public function test_a_handler_escalation_to_cart_is_recorded_as_a_manual_escalation(): void
+    public function test_handlers_can_no_longer_report_to_cart_by_hand_and_a_stale_flag_is_cleared(): void
     {
         $document = $this->document('2026-06-04', 7);
         $this->actingAs($this->handler)
             ->post("/documents/{$document->document_id}/escalate", ['justification' => 'Missing signatures from the client'])
-            ->assertRedirect();
+            ->assertNotFound();
+        $this->assertFalse($document->fresh()->is_escalated);
 
+        // A document flagged by the old button without an open notice is cleared by the monitor
+        Document::whereKey($document->document_id)->toBase()->update(['is_escalated' => true]);
         app(ArtaMonitor::class)->run();
 
-        $escalation = ArtaEscalation::where('document_id', $document->document_id)->sole();
-        $this->assertSame(ArtaEscalation::LEVEL_MANUAL, $escalation->escalation_level);
-        $this->assertStringContainsString('Missing signatures from the client', $escalation->reason);
+        $this->assertFalse($document->fresh()->is_escalated);
+        $this->assertFalse(ArtaEscalation::where('document_id', $document->document_id)->exists());
     }
 
     // ── CART actions ───────────────────────────────────────────────────────────────────────────────
@@ -291,7 +293,7 @@ class CartMonitoringTest extends TestCase
         $this->assertFalse($fresh->is_escalated);
         $this->assertSame('Accepted', $fresh->status);
         $this->assertSame($this->handler->id, $fresh->current_holder_id);
-        $this->assertDatabaseHas('audit_trail', ['document_id' => $document->document_id, 'action' => 'Resolve Escalation']);
+        $this->assertDatabaseHas('audit_trail', ['document_id' => $document->document_id, 'action' => 'Notice Closed']);
     }
 
     public function test_cart_cannot_file_route_or_comment_on_documents(): void

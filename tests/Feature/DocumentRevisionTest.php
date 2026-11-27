@@ -71,8 +71,8 @@ class DocumentRevisionTest extends TestCase
             'route' => array_map(fn (User $user) => ['user_id' => $user->id, 'signs' => true], $route),
             'client' => [
                 'client_type' => 'Citizen', 'first_name' => 'Ana', 'last_name' => 'Reyes', 'barangay' => 'Central',
-                'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental', 'contact_number' => '09171234567',
-                'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
+                'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental', 'contact_number' => '09175550123',
+                'email' => 'ana.reyes@example.test', 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
             ],
         ], UploadedFile::fake()->createWithContent('permit.pdf', '%PDF-1.4 original permit'), $this->clerk);
     }
@@ -105,7 +105,7 @@ class DocumentRevisionTest extends TestCase
         $this->editDetails($this->clerk, $doc, [
             'title'            => 'Building Permit Application (Lot 12)',
             'type_id'          => $this->license->type_id,
-            'client'           => ['contact_number' => '0918 765 4321'],
+            'client'           => ['contact_number' => '0918 765 4329'],
             // Protected fields are ignored
             'tracking_number'  => 'HACKED-0001',
             'reference_number' => 'HACKED',
@@ -115,15 +115,15 @@ class DocumentRevisionTest extends TestCase
         $doc->refresh();
         $this->assertSame('Building Permit Application (Lot 12)', $doc->title);
         $this->assertSame($this->license->type_id, $doc->type_id);
-        $this->assertSame('09187654321', $doc->client->contact_number);
-        $this->assertSame('09187654321', $doc->contact_number); // the SMS number follows
+        $this->assertSame('09187654329', $doc->client->contact_number);
+        $this->assertSame('09187654329', $doc->contact_number); // the SMS number follows
         $this->assertEquals($original, $doc->only(['tracking_number', 'reference_number', 'submitted_by', 'date_filed']));
 
         $audit = AuditTrail::where('document_id', $doc->document_id)->where('action', 'Metadata Updated')->sole();
         $this->assertSame($this->clerk->id, $audit->user_id);
         $this->assertStringContainsString('Title: "Building Permit Application" → "Building Permit Application (Lot 12)"', $audit->description);
         $this->assertStringContainsString('Document Type: Permit → License', $audit->description);
-        $this->assertStringContainsString('Contact Number: "09171234567" → "09187654321"', $audit->description);
+        $this->assertStringContainsString('Contact Number: "09175550123" → "09187654329"', $audit->description);
 
         $this->editDetails($this->clerk, $doc, ['title' => $doc->title])->assertStatus(422)->assertJsonValidationErrors('metadata');
         $this->editDetails($this->clerk, $doc, ['client' => ['contact_number' => '12345']])->assertStatus(422);

@@ -88,7 +88,7 @@ class SmsNotificationTest extends TestCase
     {
         return [self::MESSAGES_URL => Http::response([[
             'message_id' => $messageId, 'user_id' => 1, 'user' => 'LGU', 'account_id' => 1, 'account' => 'LGU',
-            'recipient' => '639171234567', 'message' => 'x', 'sender_name' => 'SEMAPHORE', 'network' => 'Globe',
+            'recipient' => '639175550123', 'message' => 'x', 'sender_name' => 'SEMAPHORE', 'network' => 'Globe',
             'status' => $status, 'type' => 'Single', 'source' => 'Api',
         ]], 200)];
     }
@@ -110,7 +110,7 @@ class SmsNotificationTest extends TestCase
     }
 
     /** External document waiting for the Mayor's approval, filed for a client with $contact */
-    private function externalDocument(string $contact = '09171234567'): Document
+    private function externalDocument(string $contact = '09175550123'): Document
     {
         static $n = 0;
         $n++;
@@ -196,7 +196,7 @@ class SmsNotificationTest extends TestCase
     {
         $this->live();
         Http::fake($this->accepted(98765));
-        $doc = $this->externalDocument('+63 917 123 4567');
+        $doc = $this->externalDocument('+63 917 555 0123');
 
         $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/approve-route")->assertSessionHasNoErrors();
 
@@ -204,11 +204,11 @@ class SmsNotificationTest extends TestCase
         $this->assertSame(DocumentSmsNotifier::READY_FOR_PICKUP, $sms->notification_type);
         $this->assertSame('pending', $sms->status);
         $this->assertSame('98765', $sms->provider_message_id);
-        $this->assertSame('09171234567', $sms->mobile_number);
+        $this->assertSame('09175550123', $sms->mobile_number);
         $this->assertSame(1, $sms->attempts);
         $this->assertFalse($sms->simulation);
         Http::assertSent(fn (Request $request) => $request->url() === self::MESSAGES_URL
-            && $request['number'] === '639171234567'
+            && $request['number'] === '639175550123'
             && $request['apikey'] === self::FAKE_KEY
             && !isset($request['sendername'])
             && str_contains($request['message'], 'RS-2026-'));
@@ -218,13 +218,30 @@ class SmsNotificationTest extends TestCase
 
     public function test_philippine_mobile_numbers_are_normalized_and_junk_is_rejected(): void
     {
-        foreach (['09171234567', '9171234567', '639171234567', '+639171234567', '+63 917 123 4567', '0917-123-4567'] as $valid) {
-            $this->assertSame('09171234567', PhilippineMobile::normalize($valid), $valid);
+        foreach (['09175550123', '9175550123', '639175550123', '+639175550123', '+63 917 555 0123', '0917-555-0123'] as $valid) {
+            $this->assertSame('09175550123', PhilippineMobile::normalize($valid), $valid);
         }
         foreach (['123', '00000000000', 'abcdefghijk', '0917', '09999999999', '09123456789', '099123129123', '08171234567', '', null] as $invalid) {
             $this->assertNull(PhilippineMobile::normalize($invalid), (string) $invalid);
         }
-        $this->assertSame('639171234567', PhilippineMobile::toInternational('09171234567'));
+        $this->assertSame('639175550123', PhilippineMobile::toInternational('09175550123'));
+    }
+
+    public function test_only_real_network_prefixes_and_no_filler_numbers_are_accepted(): void
+    {
+        // Globe, Smart, Sun and DITO prefixes
+        foreach (['09175550123', '09515550123', '09225550123', '09915550123', '09615550123'] as $real) {
+            $this->assertNull(PhilippineMobile::problem($real), $real);
+        }
+        // No network uses these prefixes
+        foreach (['09005550123', '09035550123', '09525550123', '09875550123'] as $unassigned) {
+            $this->assertSame('This is not a real mobile number: ' . substr($unassigned, 0, 4) . ' is not used by any Philippine network.', PhilippineMobile::problem($unassigned));
+            $this->assertNull(PhilippineMobile::normalize($unassigned));
+        }
+        // Sample and filler numbers on a real prefix
+        foreach (['09171234567', '09170000000', '09177654321', '09999999999', '09123456789'] as $filler) {
+            $this->assertSame('Enter a real mobile number, not a sample or filler number.', PhilippineMobile::problem($filler), $filler);
+        }
     }
 
     public function test_recipient_without_or_with_invalid_number_is_logged_and_not_sent(): void
@@ -327,7 +344,7 @@ class SmsNotificationTest extends TestCase
         $sms = app(SmsService::class);
 
         foreach (range(1, 5) as $i) {
-            $sms->notify('test', "loop:{$i}", '09171234567', 'Loop', 'TrackNGo: loop check');
+            $sms->notify('test', "loop:{$i}", '09175550123', 'Loop', 'TrackNGo: loop check');
         }
 
         $this->assertSame(2, SmsNotification::where('status', 'simulated')->count());
@@ -341,8 +358,8 @@ class SmsNotificationTest extends TestCase
         Http::fake($this->accepted());
         $sms = app(SmsService::class);
 
-        $first = $sms->notify('test', 'space:1', '09171234567', 'A', 'TrackNGo: first');
-        $second = $sms->notify('test', 'space:2', '09171234567', 'A', 'TrackNGo: second');
+        $first = $sms->notify('test', 'space:1', '09175550123', 'A', 'TrackNGo: first');
+        $second = $sms->notify('test', 'space:2', '09175550123', 'A', 'TrackNGo: second');
 
         $this->assertSame('pending', $first->refresh()->status);
         $this->assertSame('queued', $second->refresh()->status);
@@ -418,7 +435,7 @@ class SmsNotificationTest extends TestCase
             ->push(['message' => 'Too many requests'], 429)
             ->push('Service Unavailable', 503)
             ->push([['message_id' => 555, 'status' => 'Queued']], 200)]);
-        $sms = app(SmsService::class)->notify('test', 'retry:1', '09171234567', 'A', 'TrackNGo: retry');
+        $sms = app(SmsService::class)->notify('test', 'retry:1', '09175550123', 'A', 'TrackNGo: retry');
 
         $this->assertSame('queued', $sms->refresh()->status);
         $this->travel(2)->minutes();
@@ -440,8 +457,8 @@ class SmsNotificationTest extends TestCase
             ->push(['apikey' => ['The selected apikey ' . self::FAKE_KEY . ' is invalid.']], 422)]);
         $service = app(SmsService::class);
 
-        $credits = $service->notify('test', 'credits:1', '09171234567', 'A', 'TrackNGo: credits');
-        $key = $service->notify('test', 'key:1', '09181234567', 'B', 'TrackNGo: key');
+        $credits = $service->notify('test', 'credits:1', '09175550123', 'A', 'TrackNGo: credits');
+        $key = $service->notify('test', 'key:1', '09185550124', 'B', 'TrackNGo: key');
 
         $this->assertSame('failed', $credits->refresh()->status);
         $this->assertStringContainsString('insufficient', $credits->error_message);
@@ -472,7 +489,7 @@ class SmsNotificationTest extends TestCase
     {
         $sms = app(SmsService::class);
 
-        $plain = $sms->notify('test', 'msg:1', '09171234567', 'A', 'TEST message ✅ for José ' . str_repeat('x', 300));
+        $plain = $sms->notify('test', 'msg:1', '09175550123', 'A', 'TEST message ✅ for José ' . str_repeat('x', 300));
         $this->assertStringStartsWith('TrackNGo: TEST message for Jose', $plain->message);
         $this->assertLessThanOrEqual(160, strlen($plain->message));
         $this->assertMatchesRegularExpression('/^[\x20-\x7E]+$/', $plain->message);
@@ -496,7 +513,7 @@ class SmsNotificationTest extends TestCase
         });
         Http::fake([self::MESSAGES_URL => fn () => throw new ConnectionException('Failed to connect, apikey=' . self::FAKE_KEY)]);
 
-        app(SmsService::class)->notify('test', 'secret:1', '09171234567', 'A', 'TrackNGo: secret');
+        app(SmsService::class)->notify('test', 'secret:1', '09175550123', 'A', 'TrackNGo: secret');
 
         $this->assertNotEmpty($logged);
         foreach ($logged as $line) {
@@ -540,12 +557,13 @@ class SmsNotificationTest extends TestCase
         ];
 
         $this->actingAs($hr)->post('/hr/employees', $payload)->assertSessionHasErrors(['mobile_number' => 'The mobile number is required.']);
-        $this->post('/hr/employees', $payload + ['mobile_number' => '0917'])->assertSessionHasErrors(['mobile_number' => 'Please enter a valid Philippine mobile number.']);
+        $this->post('/hr/employees', $payload + ['mobile_number' => '0917'])->assertSessionHasErrors(['mobile_number' => 'Enter an 11-digit mobile number starting with 09.']);
+        $this->post('/hr/employees', $payload + ['mobile_number' => '09005550123'])->assertSessionHasErrors(['mobile_number' => 'This is not a real mobile number: 0900 is not used by any Philippine network.']);
         // Same number as Ricardo's account, typed in another format
         $this->post('/hr/employees', $payload + ['mobile_number' => '+639170000002'])->assertSessionHasErrors(['mobile_number' => 'This mobile number is already used by another account.']);
 
-        $this->post('/hr/employees', $payload + ['mobile_number' => '+63 918 765 4321'])->assertSessionHasNoErrors();
-        $this->assertSame('09187654321', User::where('email', 'pedro@example.test')->value('mobile_number'));
+        $this->post('/hr/employees', $payload + ['mobile_number' => '+63 918 765 4329'])->assertSessionHasNoErrors();
+        $this->assertSame('09187654329', User::where('email', 'pedro@example.test')->value('mobile_number'));
     }
 
     public function test_admin_account_forms_validate_mobile_numbers_too(): void
@@ -570,9 +588,15 @@ class SmsNotificationTest extends TestCase
     {
         $this->actingAs($this->clerk)
             ->post('/documents', ['client' => ['contact_number' => '0917-123']])
-            ->assertSessionHasErrors(['client.contact_number' => 'Please enter a valid Philippine mobile number.']);
+            ->assertSessionHasErrors(['client.contact_number' => 'Enter an 11-digit mobile number starting with 09.']);
 
-        $this->post('/documents', ['client' => ['contact_number' => '+63 917 123 4567']])
+        // Made-up numbers are refused: a prefix no network uses, or filler on a real prefix
+        $this->post('/documents', ['client' => ['contact_number' => '09015550123']])
+            ->assertSessionHasErrors(['client.contact_number' => 'This is not a real mobile number: 0901 is not used by any Philippine network.']);
+        $this->post('/documents', ['client' => ['contact_number' => '09171234567']])
+            ->assertSessionHasErrors(['client.contact_number' => 'Enter a real mobile number, not a sample or filler number.']);
+
+        $this->post('/documents', ['client' => ['contact_number' => '+63 917 555 0123']])
             ->assertSessionDoesntHaveErrors('client.contact_number');
     }
 }

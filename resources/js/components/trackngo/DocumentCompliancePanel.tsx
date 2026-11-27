@@ -5,8 +5,8 @@ import { BaseModal } from '@/components/trackngo/BaseModal';
 
 /**
  * Legal deadlines of a document (DocumentCompliancePresenter): the holiday-aware due date, the one extension of the
- * processing period with its written notice (RA 11032 Sec. 9(b)), a deemed approval (RA 11032 Sec. 10 / LGC Sec. 54),
- * the Mayor's 10-day sign-or-veto period for ordinances / resolutions, and an Officer-in-Charge holding it.
+ * processing period with its written notice (RA 11032 Sec. 9(b)), the Mayor's 10-day sign-or-veto period for
+ * ordinances / resolutions, and an Officer-in-Charge holding it.
  */
 
 export function formatDay(value?: string | null): string {
@@ -75,12 +75,6 @@ export function DocumentCompliancePanel({ doc, role }: { doc: any; role: string 
                 )}
             </div>
             <div className="space-y-3 p-5">
-                {c.deemed && (
-                    <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2.5 text-[13px] text-violet-900">
-                        <span className="font-semibold">Deemed approved</span> on {formatDateTime(c.deemed.at)} under {c.deemed.basis}: no action within the period.
-                        {String(doc.status).toLowerCase() === 'deemed_approved' && ' It is with the Receiving Clerk for release.'}
-                    </p>
-                )}
 
                 <Row icon={CalendarClock}>
                     <span className="font-medium text-slate-900">Due {formatDay(d.due_date)}</span>
@@ -118,9 +112,9 @@ export function DocumentCompliancePanel({ doc, role }: { doc: any; role: string 
                             <>
                                 <span className="font-medium text-slate-900">Mayor must act by {formatDay(mayoral.due_date)}</span>
                                 <span className="text-slate-500">
-                                    {' '}· {mayoral.days_left > 0 ? `${mayoral.days_left} day${mayoral.days_left === 1 ? '' : 's'} left` : mayoral.days_left === 0 ? 'last day today' : 'period lapsed'}
+                                    {' '}· {mayoral.days_left > 0 ? `${mayoral.days_left} day${mayoral.days_left === 1 ? '' : 's'} left` : mayoral.days_left === 0 ? 'last day today' : 'overdue'}
                                 </span>
-                                <span className="block text-[12px] text-slate-500">Received {formatDateTime(mayoral.received_at)}. Without a signature or veto it is deemed approved (LGC Sec. 54).</span>
+                                <span className="block text-[12px] text-slate-500">Received {formatDateTime(mayoral.received_at)} (LGC Sec. 54).</span>
                             </>
                         )}
                         {mayoral.action && mayoral.status === 'signed' && (
@@ -133,7 +127,7 @@ export function DocumentCompliancePanel({ doc, role }: { doc: any; role: string 
                                 {mayoral.action.remarks && <span className="block text-[12px] text-slate-600">Reasons: {mayoral.action.remarks}</span>}
                             </>
                         )}
-                        {mayoral.status === 'deemed_approved' && <>Deemed approved as if signed: the Mayor did not act within 10 days (LGC Sec. 54).</>}
+
                     </Row>
                 )}
 

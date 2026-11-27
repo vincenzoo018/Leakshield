@@ -249,6 +249,57 @@
 }
 
 /* ── Scrollbar styling ───────────────────────────────────────────── */
+/* Page sections: the page scroll settles at the top or at the start of a section marked .tng-snap ("part 2") */
+.tng-snap-main {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: 1rem;
+}
+@media (min-width: 1024px) {
+    .tng-snap-main {
+        scroll-padding-top: 1.5rem;
+    }
+}
+.tng-snap,
+.tng-snap-top {
+    scroll-snap-align: start;
+}
+
+/* Wide tables (PageScrollHelpers): fade the side that has more columns */
+.tng-wide[data-more-right='true'] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+.tng-wide[data-more-left='true'] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+    mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+.tng-wide[data-more-left='true'][data-more-right='true'] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+/* The table's horizontal scrollbar and its pinned copy: always visible and easy to grab */
+.tng-wide::-webkit-scrollbar,
+.tng-pinned-scrollbar::-webkit-scrollbar {
+    height: 12px;
+}
+.tng-wide::-webkit-scrollbar-track,
+.tng-pinned-scrollbar::-webkit-scrollbar-track {
+    background: #f1f5f9;
+}
+.tng-wide::-webkit-scrollbar-thumb,
+.tng-pinned-scrollbar::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-radius: 9999px;
+    border: 2px solid #f1f5f9;
+}
+.tng-wide::-webkit-scrollbar-thumb:hover,
+.tng-pinned-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #0066cc;
+}
+.tng-pinned-scrollbar {
+    height: 14px;
+}
+
 .tng-scrollbar::-webkit-scrollbar {
     width: 8px;
     height: 8px;

@@ -24,11 +24,8 @@ class ArtaClock
     public const OVERDUE = 'overdue';
     public const COMPLETED = 'completed';
 
-    /**
-     * The clock stops once a document reaches one of these: finished, vetoed, or deemed approved (the office's
-     * time ran out; only the release is left)
-     */
-    public const CLOSED_STATUSES = ['completed', 'released', 'archived', Document::STATUS_VETOED, Document::STATUS_DEEMED_APPROVED];
+    /** The clock stops once a document reaches one of these: finished or vetoed */
+    public const CLOSED_STATUSES = ['completed', 'released', 'archived', Document::STATUS_VETOED];
 
     public function __construct(
         protected WorkingDayCalendar $calendar
@@ -48,7 +45,7 @@ class ArtaClock
     /**
      * @return array{assigned_at: Carbon, allowed_days: int, elapsed_days: int, remaining_days: int,
      *               overdue_days: int, deadline: Carbon, status: string, severity: ?string, completed_late: bool,
-     *               working_days: bool, deemed_approved: bool}
+     *               working_days: bool}
      */
     public function evaluate(Document $document, ?CarbonInterface $now = null): array
     {
@@ -56,11 +53,7 @@ class ArtaClock
         $now = $this->local($now ?? now());
         $assigned = $this->local($document->date_filed ?? $document->created_at ?? $now);
         $closed = self::isClosed($document);
-        $end = match (true) {
-            !$closed                       => $now,
-            $document->deemed_approved_at !== null => $this->local($document->deemed_approved_at),
-            default                        => $this->local($document->completed_at ?? $document->updated_at ?? $now),
-        };
+        $end = $closed ? $this->local($document->completed_at ?? $document->updated_at ?? $now) : $now;
 
         // The deadline stored on the document (computed at filing, moved by an extension) is the source of truth;
         // documents without one use the document type's processing period
@@ -91,7 +84,6 @@ class ArtaClock
             'severity'        => $closed ? null : self::severityFor($overdue),
             'completed_late'  => $closed && $overdue > 0,
             'working_days'    => $this->calendar->countsWorkingDays($type),
-            'deemed_approved' => $document->deemed_approved_at !== null,
         ];
     }
 

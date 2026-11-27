@@ -185,7 +185,7 @@ export default function AuditTrailIndex({
     const actionChipClass = (action: string) => {
         const a = (action || '').toLowerCase();
         if (a.includes('approve') || a.includes('complete')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        if (a.includes('escalat') || a.includes('fail') || a.includes('deadline') || a.includes('alert')) return 'bg-rose-50 text-rose-700 border-rose-200';
+        if (a.includes('overdue') || a.includes('reported') || a.includes('escalat') || a.includes('fail') || a.includes('deadline') || a.includes('alert')) return 'bg-rose-50 text-rose-700 border-rose-200';
         if (a.includes('return')) return 'bg-amber-50 text-amber-700 border-amber-200';
         if (a.includes('login') || a.includes('logout') || a.includes('auth') || a.includes('session')) return 'bg-blue-50 text-blue-700 border-blue-200';
         return 'bg-slate-50 text-slate-700 border-slate-200';
@@ -299,7 +299,7 @@ export default function AuditTrailIndex({
                 </FilterToolbar>
 
                 {/* ── Table (default) or timeline ── */}
-                <div className="overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                <div className="tng-snap overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                     {viewMode === 'timeline' ? (
                         <div className="p-6">
                             <AuditTrailTimeline entries={paginatedLogs as any} />

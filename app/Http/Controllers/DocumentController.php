@@ -46,7 +46,7 @@ class DocumentController extends Controller
     /**
      * Role document page ($view comes from the route defaults). Confidential contents — file, text,
      * comments, attachments, signature images — only reach the sender, the people on its route and its
-     * signatories; the Receiving Clerk keeps the metadata and the trail for monitoring.
+     * signatories. On an internal document the Receiving Clerk gets the record and the progress bar only.
      */
     public function page(Request $request, $id, string $view)
     {
@@ -62,7 +62,7 @@ class DocumentController extends Controller
             // Steps for the progress bar and where approving sends it next
             $document->setAttribute('route_info', app(\App\Services\Document\DocumentRoute::class)->present($document));
         }
-        // Deadline, extension, deemed approval, the Mayor's 10 days and the Officer-in-Charge (and what this viewer may do)
+        // Deadline, extension, the Mayor's 10 days and the Officer-in-Charge (and what this viewer may do)
         $document->setAttribute('compliance', app(\App\Services\Document\DocumentCompliancePresenter::class)->present($document, $user));
         // Versions of the main file (for those who may open it) and whether this viewer may edit the details or
         // upload a new version; the server checks again on every request
@@ -84,9 +84,23 @@ class DocumentController extends Controller
             'can_record' => (bool) $document->is_internal && $document->paperLocationRecordableBy($user),
         ]);
 
+        // Internal document opened by the Receiving Clerk: record and progress bar only
+        $recordOnly = $document->isRecordOnlyFor($user);
+        $document->setAttribute('record_only', $recordOnly);
+        if ($recordOnly) {
+            $document->setRelation('routingSlips', collect());
+            $document->setRelation('signatories', collect());
+            $document->setAttribute('compliance', null);
+            $document->setAttribute('paper_location', null);
+            // No deadline either: due dates and the overdue flag stay with the offices handling it
+            $document->setAttribute('arta_due_date', null);
+            $document->setAttribute('mayor_action_due_date', null);
+            $document->setAttribute('is_escalated', false);
+        }
+
         return Inertia::render($view, [
             'dbDocument'    => $document,
-            'dbAuditTrail'  => \App\Models\AuditTrail::with(['user.role', 'user.department'])->where('document_id', $id)->orderBy('timestamp', 'asc')->get(),
+            'dbAuditTrail'  => $recordOnly ? [] : \App\Models\AuditTrail::with(['user.role', 'user.department'])->where('document_id', $id)->orderBy('timestamp', 'asc')->get(),
             'dbDepartments' => \App\Models\Department::all(),
             // Edit Metadata: the document type list
             'dbDocumentTypes' => \App\Models\DocumentType::orderBy('type_name')->get(['type_id', 'type_name']),
@@ -245,17 +259,6 @@ class DocumentController extends Controller
             ->exists();
     }
 
-    public function escalate(Request $request, $id)
-    {
-        $request->validate([
-            'justification' => 'required|string',
-        ]);
-
-        $actor = $request->user() ?: auth()->user();
-        $this->documentService->executeWorkflowAction((int) $id, 'escalate', $request->all(), $actor, $request->ip());
-
-        return redirect()->back()->with('success', 'Document escalated to CART');
-    }
 
     public function link(Request $request, $id)
     {
@@ -620,7 +623,6 @@ class DocumentController extends Controller
         'processing period extended' => 'Processing period extended once (written notice issued)',
         'mayoral period started'    => 'Received by the Office of the Mayor',
         'vetoed'                    => 'Vetoed by the City Mayor',
-        'deemed approved'           => 'Deemed approved by law (no action within the period)',
     ];
 
     /**
@@ -676,7 +678,6 @@ class DocumentController extends Controller
                     : $document->title,
                 'status'                    => $document->status,
                 'status_label'              => match (true) {
-                    $document->isDeemedApproved() && !$closed => 'Deemed approved — for release',
                     in_array($status, ['completed', 'released'], true) => 'Completed',
                     $status === 'approved'  => 'Approved — for release',
                     $status === 'returned'  => 'Returned for corrections',

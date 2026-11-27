@@ -17,7 +17,7 @@ import type { NavItem } from '@/types';
 
 export const adminNav: NavItem[] = [
     { title: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { title: 'Escalated Docs (Unified with ARTA Monitoring)', href: '/admin/escalations', icon: ShieldAlert },
+    { title: 'Overdue Documents', href: '/admin/escalations', icon: ShieldAlert },
     { title: 'All Documents', href: '/admin/documents', icon: FileText },
     { title: 'Routing Slips', href: '/admin/routing-slips', icon: Route },
     { title: 'QR Codes', href: '/admin/qr', icon: QrCode },

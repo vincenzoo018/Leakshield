@@ -13,7 +13,7 @@ class ReceivingNotificationStrategy implements NotificationStrategyInterface
     public function getActiveDocuments(User $user): Collection
     {
         return Document::with(['type', 'department', 'currentHolderDepartment', 'submitter'])
-            ->whereNotIn(DB::raw('LOWER(status)'), ['completed', 'archived', 'deemed_approved', 'vetoed'])
+            ->whereNotIn(DB::raw('LOWER(status)'), ['completed', 'archived', 'vetoed'])
             ->where(function ($q) use ($user) {
                 $q->where('current_holder_id', $user->id)
                   ->orWhere('submitted_by', $user->id)

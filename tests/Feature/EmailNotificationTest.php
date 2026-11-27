@@ -13,7 +13,7 @@ use App\Models\Role;
 use App\Models\SystemNotification;
 use App\Models\User;
 use App\Services\Cart\ArtaMonitor;
-use App\Services\Document\DeemedApprovalService;
+
 use App\Services\Email\DocumentEmailNotifier;
 use App\Services\Email\EmailService;
 use App\Support\EmailAddress;
@@ -133,13 +133,13 @@ class EmailNotificationTest extends TestCase
             'current_holder_id'            => $this->mayor->id,
             'current_holder_department_id' => $this->mayor->department_id,
             'is_internal'                  => false,
-            'contact_number'               => '09171234567',
+            'contact_number'               => '09175550123',
             'date_filed'                   => now(),
         ]);
         DocumentClient::forceCreate([
             'document_id' => $doc->document_id, 'client_type' => 'Citizen', 'first_name' => 'Ana', 'last_name' => 'Reyes',
             'barangay' => 'Central', 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-            'contact_number' => '09171234567', 'email' => $email, 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
+            'contact_number' => '09175550123', 'email' => $email, 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
         ]);
 
         return $doc;
@@ -260,7 +260,7 @@ class EmailNotificationTest extends TestCase
             'client'         => [
                 'client_type' => 'Citizen', 'first_name' => 'Ana', 'last_name' => 'Reyes',
                 'barangay' => $this->locationBarangay(), 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-                'contact_number' => '09171234567', 'email' => $email, 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
+                'contact_number' => '09175550123', 'email' => $email, 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
             ],
         ]);
     }
@@ -357,7 +357,7 @@ class EmailNotificationTest extends TestCase
         DocumentClient::forceCreate([
             'document_id' => $doc->document_id, 'client_type' => 'Citizen', 'first_name' => 'Ana', 'last_name' => 'Reyes',
             'barangay' => 'Central', 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-            'contact_number' => '09171234567', 'email' => self::APPLICANT_EMAIL, 'receipt_mode' => 'Walk-in', 'purpose' => 'Permit',
+            'contact_number' => '09175550123', 'email' => self::APPLICANT_EMAIL, 'receipt_mode' => 'Walk-in', 'purpose' => 'Permit',
         ]);
         $monitor = app(ArtaMonitor::class);
 
@@ -366,7 +366,9 @@ class EmailNotificationTest extends TestCase
         $this->assertSame(ArtaEscalation::LEVEL_WARNING, ArtaEscalation::where('document_id', $doc->document_id)->value('escalation_level'));
         $this->assertCount(1, $this->sent('ricardo@example.test'));
         $this->assertCount(0, $this->sent(self::APPLICANT_EMAIL), 'applicants are not emailed at Warning');
-        $this->assertStringContainsString('escalated (Warning)', $this->text($this->sent('ricardo@example.test')[0]));
+        $handlerMail = $this->sent('ricardo@example.test')[0];
+        $this->assertSame('TrackNGo: Overdue Document (1st Notice) — CEO-2026-0500', $handlerMail->getOriginalMessage()->getSubject());
+        $this->assertStringContainsString('This is your 1st notice.', $this->text($handlerMail));
 
         Carbon::setTestNow(Carbon::parse('2026-06-30 10:00', 'Asia/Manila')->utc());
         $monitor->run();
@@ -379,20 +381,21 @@ class EmailNotificationTest extends TestCase
         $this->assertStringNotContainsString('Overdue request', $this->html($applicant) . $this->text($applicant));
     }
 
-    public function test_deemed_approval_emails_the_applicant_and_the_receiving_clerk(): void
+    public function test_a_late_document_emails_the_person_holding_it_and_is_never_approved_automatically(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-25 09:00', 'Asia/Manila')->utc());
         $this->fileExternal(self::APPLICANT_EMAIL, [['user_id' => $this->handler->id, 'signs' => true], ['user_id' => $this->mayor->id, 'signs' => true]])
             ->assertSessionHasNoErrors();
         $doc = Document::latest('document_id')->firstOrFail();
+        $status = $doc->status;
 
         Carbon::setTestNow(Carbon::parse('2026-12-02 08:00', 'Asia/Manila')->utc());
-        $this->assertSame(['arta' => 1, 'lgc' => 0], app(DeemedApprovalService::class)->run());
+        app(ArtaMonitor::class)->run();
 
-        $this->assertSame('TrackNGo: Document Deemed Approved — ' . $doc->tracking_number, $this->sent(self::APPLICANT_EMAIL)->sole()->getOriginalMessage()->getSubject());
-        $clerkMail = $this->sent('juan@example.test')->sole();
-        $this->assertStringContainsString('waiting for you to release it', $this->text($clerkMail));
-        $this->assertSame(1, EmailNotification::where('user_id', $this->clerk->id)->where('notification_type', DocumentEmailNotifier::DEEMED_APPROVED)->count());
+        $this->assertSame([$status, $this->handler->id], [$doc->refresh()->status, $doc->current_holder_id]);
+        $this->assertSame('TrackNGo: Overdue Document (1st Notice) — ' . $doc->reference_number, $this->sent('ricardo@example.test')->sole()->getOriginalMessage()->getSubject());
+        $this->assertCount(0, $this->sent('juan@example.test'), 'nothing is sent to the counter for release');
+        $this->assertFalse(EmailNotification::where('notification_type', 'deemed_approved')->exists());
     }
 
     // ── validation and normalization ────────────────────────────────────────────────────────────────
@@ -416,9 +419,9 @@ class EmailNotificationTest extends TestCase
         $this->fileExternal('  Ana.Reyes@Example.TEST ', $route)->assertSessionHasNoErrors();
         $this->assertSame(self::APPLICANT_EMAIL, DocumentClient::sole()->email);
 
-        // The email is optional
-        $this->fileExternal(null, $route)->assertSessionHasNoErrors();
-        $this->assertSame(2, Document::count());
+        // The email is required: it is how the client is reached about the document
+        $this->fileExternal(null, $route)->assertSessionHasErrors(['client.email' => 'The client\'s email address is required: it is how the client is reached about the document.']);
+        $this->assertSame(1, Document::count());
     }
 
     public function test_account_emails_are_normalized_and_malformed_ones_refused(): void

@@ -103,7 +103,7 @@ class DocumentRouteTest extends TestCase
             'client'         => [
                 'client_type' => 'Citizen', 'first_name' => 'Ana', 'last_name' => 'Reyes',
                 'barangay' => $this->barangay, 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-                'contact_number' => '09171234567', 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
+                'contact_number' => '09175550123', 'email' => 'ana.reyes@example.test', 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
             ],
         ], $overrides));
     }

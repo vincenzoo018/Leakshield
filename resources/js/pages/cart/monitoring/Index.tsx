@@ -33,9 +33,9 @@ const VIEWS: Record<View, { label: string; match: (row: MonitorRow) => boolean }
     active: { label: 'All active', match: (r) => !r.is_closed },
     pending: { label: 'Pending', match: (r) => r.is_pending },
     in_process: { label: 'In process', match: (r) => !r.is_closed && !r.is_pending },
-    delayed: { label: 'Delayed', match: (r) => !r.is_closed && r.arta_status === 'overdue' },
+    delayed: { label: 'Overdue', match: (r) => !r.is_closed && r.arta_status === 'overdue' },
     near: { label: 'Near deadline', match: (r) => !r.is_closed && (r.arta_status === 'approaching' || r.arta_status === 'due') },
-    escalated: { label: 'Escalated', match: (r) => r.monitor_status === 'escalated' },
+    escalated: { label: 'Notice sent', match: (r) => r.monitor_status === 'escalated' },
     completed: { label: 'Completed', match: (r) => r.is_closed },
 };
 
@@ -127,7 +127,7 @@ export default function CartMonitoringIndex({ rows, options, initial }: Props) {
                     />
                 </FilterBar>
 
-                <Panel
+                <Panel className="tng-snap"
                     title={`${plural(filtered.length, 'document')}`}
                     aside={
                         <div className="flex items-center gap-2">

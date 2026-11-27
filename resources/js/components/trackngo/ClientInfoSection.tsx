@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { EMAIL_HINT, EMAIL_PATTERN, MOBILE_HINT, MOBILE_LENGTH, NAME_PATTERN, mobileDigits, mobileNumberError } from '@/lib/form-rules';
+import { EMAIL_HINT, EMAIL_PATTERN, MOBILE_HINT, MOBILE_LENGTH, NAME_PATTERN, capitalizeWords, mobileDigits, mobileNumberError } from '@/lib/form-rules';
 import { cn } from '@/lib/utils';
 
 /**
@@ -97,6 +97,8 @@ export function validateClient(client: ClientInfo): Record<string, string> {
         ['city_municipality', 'Select a city / municipality.'],
         ['barangay', 'Select a barangay.'],
         ['contact_number', 'Contact number is required.'],
+        // SMS and email are how the client is reached about the document
+        ['email', 'The client\'s email address is required.'],
         ['purpose', 'Purpose of request is required.'],
     ];
     required.forEach(([key, message]) => {
@@ -124,8 +126,15 @@ export function validateClient(client: ClientInfo): Record<string, string> {
     if (client.purpose.trim() && client.purpose.trim().length < 5) {
         found['client.purpose'] = 'Describe the purpose in at least 5 characters.';
     }
-    return found;
+
+    // In the order the fields appear, so the error summary reads top to bottom
+    return Object.fromEntries(FIELD_ORDER.map(key => `client.${key}`).filter(key => found[key]).map(key => [key, found[key]]));
 }
+
+const FIELD_ORDER: (keyof ClientInfo)[] = [
+    'client_type', 'receipt_mode', 'first_name', 'middle_name', 'last_name', 'suffix', 'sex', 'organization', 'province',
+    'city_municipality', 'barangay', 'house_street', 'contact_number', 'email', 'id_type', 'id_number', 'representative_name', 'purpose',
+];
 
 type Place = { code: string; name: string };
 
@@ -218,6 +227,26 @@ export function ClientInfoSection({ client, errors, onChange }: ClientInfoSectio
         />
     );
 
+    // Names: the first letter of every word becomes a capital as it is typed
+    const nameInput = (field: 'first_name' | 'middle_name' | 'last_name' | 'representative_name', props: React.InputHTMLAttributes<HTMLInputElement> = {}) => text(field, {
+        autoCapitalize: 'words',
+        autoComplete: 'off',
+        onChange: e => {
+            const input = e.target;
+            const value = capitalizeWords(input.value);
+
+            // Changed in the box itself, caret kept (same length): React then finds nothing to change and leaves the caret alone
+            if (value !== input.value) {
+                const { selectionStart, selectionEnd } = input;
+                input.value = value;
+                input.setSelectionRange(selectionStart, selectionEnd);
+            }
+
+            onChange(field, value);
+        },
+        ...props,
+    });
+
     const select = (field: keyof ClientInfo, options: React.ReactNode, props: React.SelectHTMLAttributes<HTMLSelectElement> = {}) => (
         <select
             value={client[field]}
@@ -259,13 +288,13 @@ export function ClientInfoSection({ client, errors, onChange }: ClientInfoSectio
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-12">
                 <Field label="First Name" required error={err('first_name')} className="col-span-2 sm:col-span-4">
-                    {text('first_name', { maxLength: 60 })}
+                    {nameInput('first_name', { maxLength: 60 })}
                 </Field>
                 <Field label="Middle Name" error={err('middle_name')} className="col-span-1 sm:col-span-3">
-                    {text('middle_name', { maxLength: 60 })}
+                    {nameInput('middle_name', { maxLength: 60 })}
                 </Field>
                 <Field label="Last Name" required error={err('last_name')} className="col-span-1 sm:col-span-3">
-                    {text('last_name', { maxLength: 60 })}
+                    {nameInput('last_name', { maxLength: 60 })}
                 </Field>
                 <Field label="Suffix" error={err('suffix')} className="col-span-2 sm:col-span-2">
                     {select('suffix', <><option value="">None</option>{SUFFIXES.map(s => <option key={s} value={s}>{s}</option>)}</>)}
@@ -337,7 +366,7 @@ export function ClientInfoSection({ client, errors, onChange }: ClientInfoSectio
                         onChange: e => onChange('contact_number', mobileDigits(e.target.value)),
                     })}
                 </Field>
-                <Field label="Email Address" error={err('email')} hint={EMAIL_HINT}>
+                <Field label="Email Address" required error={err('email')} hint={EMAIL_HINT}>
                     {text('email', { maxLength: 100, type: 'email', placeholder: 'name@example.com' })}
                 </Field>
                 <Field label="ID Presented" error={err('id_type')}>
@@ -356,7 +385,7 @@ export function ClientInfoSection({ client, errors, onChange }: ClientInfoSectio
             </div>
 
             <Field label="Authorized Representative (if filed on behalf of the client)" error={err('representative_name')}>
-                {text('representative_name', { maxLength: 150, placeholder: 'Full name of representative' })}
+                {nameInput('representative_name', { maxLength: 150, placeholder: 'Full name of representative' })}
             </Field>
 
             <Field label="Purpose of Request" required error={err('purpose')}>

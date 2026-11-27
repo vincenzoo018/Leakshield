@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
+import { toast } from 'sonner';
 import { Plus, ScanLine, Loader2, FileText, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, X, Paperclip } from 'lucide-react';
 import { BaseModal } from '@/components/trackngo/BaseModal';
 import { ClientInfoSection, ClientInfo, EMPTY_CLIENT, validateClient } from '@/components/trackngo/ClientInfoSection';
@@ -321,6 +322,8 @@ export default function CreateDocumentModal({
         if (data.file && !ocrComplete) found.file = 'Please wait for the scan to finish.';
         if (data.file && !String(data.title).trim()) found.title = 'Title is required.';
         if (data.file && !data.type_id) found.type_id = 'Select a document type.';
+        // In the order of the form: document, client details, then the route
+        if (isReceivingClerk) Object.assign(found, validateClient(data.client));
         if (!data.department_id) found.department_id = 'Select the originating department.';
         if (data.route.filter(stop => !isMe(stop.user_id)).length === 0) {
             found.route = data.route.length ? 'Add at least one person after yourself.' : 'Add the people this document goes to, in order.';
@@ -328,8 +331,17 @@ export default function CreateDocumentModal({
         const unsigned = data.route.filter(stop => stop.signs && !isMe(stop.user_id) && !routeUser(stop.user_id)?.has_signature);
         if (unsigned.length) found.route = `${unsigned.map(stop => personName(routeUser(stop.user_id))).join(', ')} cannot sign yet (no registered signature). Set them to review only, or ask HR to add it.`;
         if (isUrgent && !String(data.urgency_justification).trim()) found.urgency_justification = 'State the justification for urgency.';
-        if (isReceivingClerk) Object.assign(found, validateClient(data.client));
         return found;
+    };
+
+    // Refused: the reasons go in the banner above the form and in an error toast, so a click never "does nothing"
+    const reportProblems = (messages: string[]) => {
+        const problems = [...new Set(messages.map(message => String(message).trim()).filter(Boolean))];
+        const shown = problems.slice(0, 3).join(' ') + (problems.length > 3 ? ` (and ${problems.length - 3} more)` : '');
+        setSubmitError(shown || 'The document could not be submitted. Please review the form.');
+        toast.error(problems.length > 1 ? `Not submitted: ${problems.length} fields need fixing` : 'Not submitted', {
+            description: shown || 'Please review the form.',
+        });
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -341,7 +353,7 @@ export default function CreateDocumentModal({
         const clientErrors = validateBeforeSubmit();
         if (Object.keys(clientErrors).length > 0) {
             setError(clientErrors as any);
-            setSubmitError('Please complete the highlighted fields before submitting.');
+            reportProblems(Object.values(clientErrors));
             return;
         }
 
@@ -362,10 +374,8 @@ export default function CreateDocumentModal({
             },
             onError: (serverErrors) => {
                 // Client field messages already name the field ("The first name field is required.")
-                const summary = Object.entries(serverErrors)
-                    .map(([field, message]) => field.startsWith('client.') ? message : `${FIELD_LABELS[field.split('.')[0]] ?? field}: ${message}`)
-                    .join(' ');
-                setSubmitError(summary || 'The document could not be submitted. Please review the form.');
+                reportProblems(Object.entries(serverErrors)
+                    .map(([field, message]) => field.startsWith('client.') ? message : `${FIELD_LABELS[field.split('.')[0]] ?? field}: ${message}`));
             },
             // Non-validation failures (413 too large, 419 session expired, 500) would otherwise open Inertia's error dialog or do nothing visible
             onHttpException: (response: any) => {

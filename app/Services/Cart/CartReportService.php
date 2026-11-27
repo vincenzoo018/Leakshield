@@ -21,7 +21,7 @@ class CartReportService
     public const TYPES = [
         'processing'      => ['label' => 'Document Processing', 'description' => 'Documents received in the period and how far each has gone.'],
         'delayed'         => ['label' => 'Delayed Documents', 'description' => 'Documents that went past their allowed processing period.'],
-        'escalations'     => ['label' => 'Escalations', 'description' => 'Every escalation event, its level, and how it was resolved.'],
+        'escalations'     => ['label' => 'Overdue Notices', 'description' => 'Every overdue notice sent, which notice it was, and how it was closed.'],
         'departments'     => ['label' => 'Department Processing', 'description' => 'Documents each department handled and how long it held them.'],
         'processing_time' => ['label' => 'Processing Time', 'description' => 'How long each workflow stage took, step by step.'],
         'compliance'      => ['label' => 'ARTA Compliance', 'description' => 'Each document against its ARTA processing period.'],
@@ -32,7 +32,7 @@ class CartReportService
         ArtaClock::APPROACHING => 'Approaching deadline',
         ArtaClock::DUE         => 'Due today',
         ArtaClock::OVERDUE     => 'Overdue',
-        'escalated'            => 'Escalated',
+        'escalated'            => 'Notice sent',
         ArtaClock::COMPLETED   => 'Completed',
     ];
 
@@ -125,7 +125,7 @@ class CartReportService
                 $this->col('deadline', 'Deadline', 'date'),
                 $this->col('overdue_days', 'Days overdue', 'number'),
                 $this->col('state', 'State'),
-                $this->col('escalation_level', 'Escalation', 'level'),
+                $this->col('escalation_level', 'Overdue notice', 'level'),
             ],
             'rows' => $rows->map(fn ($r) => $this->pick($r, ['title', 'document_type', 'date_received', 'deadline', 'overdue_days']) + [
                 'handler'          => $r['is_closed'] ? '—' : $this->handler($r),
@@ -158,15 +158,15 @@ class CartReportService
             'columns' => [
                 $this->col('tracking_number', 'Tracking #', 'link'),
                 $this->col('document_type', 'Type'),
-                $this->col('level', 'Level', 'level'),
-                $this->col('escalated_at', 'Escalated', 'datetime'),
-                $this->col('days', 'WD / L'),
+                $this->col('level', 'Notice', 'level'),
+                $this->col('escalated_at', 'Sent', 'datetime'),
+                $this->col('days', 'Days taken / allowed'),
                 $this->col('overdue_days', 'Days overdue', 'number'),
                 $this->col('responsible', 'Responsible'),
                 $this->col('reason', 'Reason'),
                 $this->col('state', 'Status'),
-                $this->col('resolved_by', 'Resolved by'),
-                $this->col('resolved_at', 'Resolved', 'datetime'),
+                $this->col('resolved_by', 'Closed by'),
+                $this->col('resolved_at', 'Closed', 'datetime'),
                 $this->col('notes', 'Notes'),
             ],
             'rows' => $escalations->map(fn (ArtaEscalation $e) => [
@@ -179,16 +179,16 @@ class CartReportService
                 'overdue_days'    => (int) $e->overdue_days,
                 'responsible'     => $e->notifiedUser?->name ?? $e->holderDepartment?->department_name ?? '—',
                 'reason'          => $e->reason,
-                'state'           => $e->resolved ? 'Resolved' : 'Active',
+                'state'           => $e->resolved ? 'Closed' : 'Open',
                 'resolved_by'     => $e->resolver?->name ?? ($e->resolved ? 'System' : null),
                 'resolved_at'     => $this->monitoring->iso($e->resolved_at),
                 'notes'           => $e->resolution_notes,
             ])->values()->all(),
             'summary' => [
-                ['label' => 'Escalations', 'value' => $escalations->count()],
-                ['label' => 'Active', 'value' => $escalations->where('resolved', false)->count()],
-                ['label' => 'Resolved', 'value' => $escalations->where('resolved', true)->count()],
-                ['label' => 'Critical or Overdue', 'value' => $escalations->whereIn('escalation_level', [ArtaEscalation::LEVEL_CRITICAL, ArtaEscalation::LEVEL_OVERDUE])->count()],
+                ['label' => 'Notices', 'value' => $escalations->count()],
+                ['label' => 'Open', 'value' => $escalations->where('resolved', false)->count()],
+                ['label' => 'Closed', 'value' => $escalations->where('resolved', true)->count()],
+                ['label' => '2nd or Final Notice', 'value' => $escalations->whereIn('escalation_level', [ArtaEscalation::LEVEL_CRITICAL, ArtaEscalation::LEVEL_OVERDUE])->count()],
             ],
         ];
     }
@@ -288,11 +288,11 @@ class CartReportService
                 $this->col('document_type', 'Type'),
                 $this->col('handler', 'With'),
                 $this->col('date_received', 'Received', 'datetime'),
-                $this->col('allowed_days', 'Allowed (L)', 'number'),
-                $this->col('elapsed_days', 'Elapsed (WD)', 'number'),
+                $this->col('allowed_days', 'Days allowed', 'number'),
+                $this->col('elapsed_days', 'Days taken', 'number'),
                 $this->col('remaining_days', 'Remaining', 'remaining'),
                 $this->col('monitor_status', 'ARTA status', 'status'),
-                $this->col('escalation_level', 'Escalation', 'level'),
+                $this->col('escalation_level', 'Overdue notice', 'level'),
             ],
             'rows' => $rows->map(fn ($r) => $this->pick($r, ['title', 'document_type', 'date_received', 'allowed_days', 'elapsed_days', 'remaining_days', 'monitor_status']) + [
                 'handler'          => $r['is_closed'] ? '—' : $this->handler($r),
@@ -302,7 +302,7 @@ class CartReportService
                 ['label' => 'Documents', 'value' => $rows->count()],
                 ['label' => 'Compliance rate', 'value' => $rows->count() ? round($compliant / $rows->count() * 100) . '%' : '—'],
                 ['label' => 'Near deadline', 'value' => $rows->whereIn('monitor_status', [ArtaClock::APPROACHING, ArtaClock::DUE])->count()],
-                ['label' => 'Overdue or escalated', 'value' => $rows->whereIn('monitor_status', [ArtaClock::OVERDUE, 'escalated'])->count()],
+                ['label' => 'Overdue', 'value' => $rows->whereIn('monitor_status', [ArtaClock::OVERDUE, 'escalated'])->count()],
             ],
         ];
     }
@@ -352,6 +352,7 @@ class CartReportService
             'datetime'  => Carbon::parse($value)->setTimezone(config('arta.timezone'))->format('Y-m-d H:i'),
             'date'      => Carbon::parse($value)->format('Y-m-d'),
             'status'    => self::STATUS_LABELS[$value] ?? (string) $value,
+            'level'     => ArtaEscalation::label((string) $value),
             default     => (string) $value,
         };
     }

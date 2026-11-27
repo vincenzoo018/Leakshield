@@ -41,7 +41,7 @@ class ExtensionService
                 . '. RA 11032 allows only one extension.',
             (bool) $document->is_internal                 => 'Only client transactions (external documents) have an ARTA processing period to extend.',
             $document->requiresMayoralAction()            => 'The Mayor\'s 10-day period for ordinances and resolutions (LGC Sec. 54) cannot be extended.',
-            $document->isDeemedApproved()                 => 'This document is already deemed approved.',
+
             $document->isClosed() || strtolower((string) $document->status) === 'approved'
                                                           => 'This document has already been acted on.',
             !$user || !$document->isHeldBy($user)         => 'Only the office currently processing the document can extend its period.',

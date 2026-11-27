@@ -541,7 +541,7 @@ export default function RoutingSlipsIndex({
                 {/* ── View Presentation: Timeline View or Table View ────────── */}
                 {viewMode === 'timeline' ? (
                     /* ── TIMELINE VIEW (Document Hop Paths & SLA Tracking) ── */
-                    <div className="space-y-6">
+                    <div className="tng-snap space-y-6">
                         {filteredTimelineGroups.length > 0 ? (
                             filteredTimelineGroups.map((group) => {
                                 const isCollapsed = !!collapsedDocs[group.document_id];
@@ -749,7 +749,7 @@ export default function RoutingSlipsIndex({
                     </div>
                 ) : (
                     /* ── TABLE VIEW (Tabular Records & CSV Export) ────────── */
-                    <div className="w-full bg-white rounded-xl border border-[var(--tng-slate-200)] shadow-xs overflow-hidden">
+                    <div className="tng-snap w-full bg-white rounded-xl border border-[var(--tng-slate-200)] shadow-xs overflow-hidden">
                         <div className="overflow-x-auto w-full">
                             <table className="w-full text-left border-collapse text-[13px] text-slate-700">
                                 <thead className="bg-[var(--tng-slate-50)] border-b border-[var(--tng-slate-200)]">

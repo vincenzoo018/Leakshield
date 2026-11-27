@@ -56,6 +56,11 @@ class RoutingSlipRepository
             });
         }
 
+        // The Receiving Clerk sees no routing slips of internal documents (record only, see Document::isRecordOnlyFor)
+        if ($user->hasRole('Receiving Clerk')) {
+            $query->where(fn ($q) => $q->whereNull('document_id')->orWhereHas('document', fn ($d) => $d->where('is_internal', false)));
+        }
+
         return $query->orderBy('slip_id', 'desc')->get();
     }
 }

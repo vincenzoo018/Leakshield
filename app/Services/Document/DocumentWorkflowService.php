@@ -287,22 +287,6 @@ class DocumentWorkflowService
         return $document;
     }
 
-    public function escalate(Document $document, string $justification, User $actor, ?string $ip = null): Document
-    {
-        $document->update([
-            'is_escalated' => true,
-        ]);
-
-        $this->auditTrailService->logDocumentAction(
-            document: $document,
-            action: 'escalated',
-            description: "Document escalated to CART. Justification: {$justification}",
-            actor: $actor,
-            ipAddress: $ip
-        );
-
-        return $document;
-    }
 
     public function link(Document $document, string $trackingNumber, User $actor, ?string $ip = null): Document
     {
@@ -537,9 +521,7 @@ class DocumentWorkflowService
         $this->auditTrailService->logDocumentAction(
             document: $document,
             action: 'Release',
-            description: $document->isDeemedApproved()
-                ? "Deemed-approved document ({$document->deemed_approval_basis}) released to the applicant and marked as completed."
-                : 'Document officially released to applicant and marked as completed.',
+            description: 'Document officially released to applicant and marked as completed.',
             actor: $actor,
             ipAddress: $ip
         );
@@ -572,7 +554,10 @@ class DocumentWorkflowService
      * One step back: whoever passed the document to the actor (forward / endorse / correction). A clerk's
      * registration (internal documents filed before registration became automatic) is skipped, so those go back to the sender.
      */
-    /** Slips that move a document without anyone passing it on (OIC hand-over, deemed approval) */
+    /**
+     * Slips that move a document without anyone passing it on: an OIC hand-over (and, on older documents, the
+     * automatic "deemed" approval that was removed in Nov 2026)
+     */
     public const SYSTEM_SLIP_ACTIONS = ['oic', 'deemed_approved'];
 
     public function previousHolderId(Document $document, User $actor): ?int
@@ -595,9 +580,6 @@ class DocumentWorkflowService
 
     public function returnDocument(Document $document, string $reason, User $actor, ?string $ip = null): Document
     {
-        if ($document->isDeemedApproved()) {
-            throw ValidationException::withMessages(['reason' => 'This document is deemed approved by law and can no longer be returned. Release it to the applicant.']);
-        }
         $actingFor = $this->oic->actingFor($document, $actor);
         $targetHolderId = $this->previousHolderId($document, $actor) ?? $document->current_holder_id;
         if ((int) $targetHolderId === (int) $actor->id || ($actingFor && (int) $targetHolderId === (int) $actingFor->id)) {
@@ -803,8 +785,8 @@ class DocumentWorkflowService
         if (!MayoralActionService::isMayor($actingFor ?? $actor)) {
             throw new \Illuminate\Auth\Access\AuthorizationException('Only the City Mayor, or the Acting Mayor while one is designated, can veto an ordinance or resolution.');
         }
-        if ($document->isClosed() || $document->isDeemedApproved()) {
-            throw ValidationException::withMessages(['reasons' => 'This document is already closed or deemed approved.']);
+        if ($document->isClosed()) {
+            throw ValidationException::withMessages(['reasons' => 'This document is already closed.']);
         }
         if ($this->mayoral->finalAction($document)) {
             throw ValidationException::withMessages(['reasons' => 'The Mayor has already acted on this document.']);

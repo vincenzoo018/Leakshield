@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Lock, PencilLine } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import { EMAIL_HINT } from '@/lib/form-rules';
+import { EMAIL_HINT, capitalizeWords } from '@/lib/form-rules';
 import { requestJson } from '@/lib/request';
 import { BaseModal, ModalField, ModalPrimaryButton, ModalSecondaryButton, ModalSection } from './BaseModal';
 
@@ -20,6 +20,7 @@ type ContentKey = 'title' | 'type_id' | 'first_name' | 'middle_name' | 'last_nam
 const CONTACT_KEYS = ['contact_number', 'email'] as const;
 type Key = ContentKey | typeof CONTACT_KEYS[number];
 const CLIENT_KEYS: Key[] = ['first_name', 'middle_name', 'last_name', 'suffix', 'organization', 'purpose', 'contact_number', 'email'];
+const NAME_KEYS: Key[] = ['first_name', 'middle_name', 'last_name'];
 
 const input = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--tng-blue-500)] focus:outline-none focus:ring-1 focus:ring-[var(--tng-blue-500)] disabled:bg-slate-50 disabled:text-slate-500';
 
@@ -57,8 +58,25 @@ export function DocumentMetadataModal({ open, onClose, doc, onSaved }: Props) {
     const original = useMemo(() => initialValues(doc), [doc]);
     const editable = (key: Key) => (CONTACT_KEYS as readonly string[]).includes(key) || !contentLocked;
     const changed = (Object.keys(values) as Key[]).filter(key => editable(key) && values[key].trim() !== original[key].trim());
-    const set = (key: Key) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-        setValues(prev => ({ ...prev, [key]: e.target.value }));
+    const set = (key: Key) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+        const input = e.target;
+
+        // Names: the first letter of every word becomes a capital as it is typed; changed in the box itself with the
+        // caret kept (same length), so React finds nothing to change and leaves the caret where it is
+        if (NAME_KEYS.includes(key) && input instanceof HTMLInputElement) {
+            const value = capitalizeWords(input.value);
+
+            if (value !== input.value) {
+                const { selectionStart, selectionEnd } = input;
+                input.value = value;
+                input.setSelectionRange(selectionStart, selectionEnd);
+            }
+        }
+
+        const value = input.value;
+
+        setValues(prev => ({ ...prev, [key]: value }));
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -150,9 +168,9 @@ export function DocumentMetadataModal({ open, onClose, doc, onSaved }: Props) {
                     <>
                         <ModalSection title="Applicant">
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_1fr_90px]">
-                                {field('first_name', 'First Name', { maxLength: 60 }, true)}
-                                {field('middle_name', 'Middle Name', { maxLength: 60 })}
-                                {field('last_name', 'Last Name', { maxLength: 60 }, true)}
+                                {field('first_name', 'First Name', { maxLength: 60, autoCapitalize: 'words' }, true)}
+                                {field('middle_name', 'Middle Name', { maxLength: 60, autoCapitalize: 'words' })}
+                                {field('last_name', 'Last Name', { maxLength: 60, autoCapitalize: 'words' }, true)}
                                 {field('suffix', 'Suffix', { maxLength: 10 })}
                             </div>
                             {field('organization', 'Organization / Company', { maxLength: 150 })}
@@ -161,10 +179,10 @@ export function DocumentMetadataModal({ open, onClose, doc, onSaved }: Props) {
                             </ModalField>
                         </ModalSection>
 
-                        <ModalSection title="Contact" description="The applicant is texted at this number, and emailed when an address is given, about important updates on the document.">
+                        <ModalSection title="Contact" description="The applicant is texted at this number and emailed at this address about important updates on the document.">
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 {field('contact_number', 'Contact Number', { inputMode: 'tel', placeholder: '09XX XXX XXXX' }, true)}
-                                {field('email', 'Email Address', { type: 'email', maxLength: 100 }, false, EMAIL_HINT)}
+                                {field('email', 'Email Address', { type: 'email', maxLength: 100 }, true, EMAIL_HINT)}
                             </div>
                         </ModalSection>
                     </>

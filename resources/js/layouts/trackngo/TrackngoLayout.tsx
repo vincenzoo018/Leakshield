@@ -12,6 +12,7 @@ import { csrfHeaders } from '@/lib/csrf';
 import { cn } from '@/lib/utils';
 import { ToastContainer, type ToastItem } from '@/components/trackngo/ToastNotification';
 import { NotificationDropdown } from '@/components/trackngo/NotificationDropdown';
+import { SectionJumpButton, WideTableScroller } from '@/components/trackngo/PageScrollHelpers';
 import { adminNav } from '@/config/nav/admin.nav';
 import { receivingNav } from '@/config/nav/receiving.nav';
 import { departmentHeadNav } from '@/config/nav/departmentHead.nav';
@@ -165,6 +166,8 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
 
     // Keep track of known notification IDs to detect newly arrived documents in real-time
     const knownNotificationIdsRef = useRef<Set<string>>(new Set());
+    // The scrolling page: settles on its sections, and wide tables get scroll helpers (PageScrollHelpers)
+    const pageRef = useRef<HTMLElement>(null);
 
     // Notifications follow the shared live-update check (tng:changed:*), plus a slow refresh for deadline notices
     useEffect(() => {
@@ -256,10 +259,10 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
         const lowerTitle = title.toLowerCase();
         const counts = notificationData.counts || { total: 0, received: 0, warning: 0, overdue: 0, escalated: 0 };
 
-        // CART: documents with an open escalation (sent with CART's notification counts)
-        if (lowerTitle.includes('escalat') && typeof counts.active_escalations === 'number') {
+        // CART: documents with an open overdue notice (sent with CART's notification counts)
+        if (lowerTitle.includes('overdue') && typeof counts.active_escalations === 'number') {
             return counts.active_escalations > 0
-                ? { text: `${counts.active_escalations}`, color: 'bg-rose-600 text-white', label: `Active escalations: ${counts.active_escalations}` }
+                ? { text: `${counts.active_escalations}`, color: 'bg-rose-600 text-white', label: `Open overdue notices: ${counts.active_escalations}` }
                 : null;
         }
         if (lowerTitle === 'alerts') {
@@ -267,11 +270,11 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                 ? { text: `${counts.total}`, color: 'bg-[var(--tng-blue-600)] text-white', label: `Unread alerts: ${counts.total}` }
                 : null;
         }
-        if (lowerTitle.includes('escalat') && (counts.overdue > 0 || counts.escalated > 0)) {
+        if (lowerTitle.includes('overdue') && (counts.overdue > 0 || counts.escalated > 0)) {
             return {
                 text: `${counts.overdue + counts.escalated}`,
                 color: 'bg-rose-600 text-white',
-                label: `Overdue / Escalated: ${counts.overdue + counts.escalated}`,
+                label: `Overdue: ${counts.overdue + counts.escalated}`,
             };
         }
         if (lowerTitle === 'documents' || lowerTitle === 'my documents' || lowerTitle === 'all documents') {
@@ -589,8 +592,10 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                 )}
 
                 {/* Page Content */}
-                <main className="tng-scrollbar flex-1 overflow-y-auto p-4 lg:p-6 w-full">
+                <main ref={pageRef} className="tng-scrollbar tng-snap-main flex-1 overflow-y-auto p-4 lg:p-6 w-full">
                     <div className="tng-fade-in w-full">
+                        {/* Part 1 starts at the very top */}
+                        <div className="tng-snap-top" aria-hidden="true" />
                         {/* Serving as Officer-in-Charge today (LGC Sec. 46): documents for the absent official come here */}
                         {(((props.auth?.user as any)?.acting_as ?? []) as any[]).map((a: any) => (
                             <p key={`${a.official}-${a.order}`} className="mb-4 rounded-lg border border-violet-200 bg-violet-50 px-4 py-2.5 text-[13px] text-violet-900">
@@ -602,6 +607,8 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                         {children}
                     </div>
                 </main>
+                <WideTableScroller scrollRef={pageRef} />
+                <SectionJumpButton scrollRef={pageRef} />
                 {/* Small, dismissible popup toast at top-right corner (#0066cc) */}
                 <ToastContainer toasts={activeToasts} onDismiss={handleDismissToast} />
             </div>

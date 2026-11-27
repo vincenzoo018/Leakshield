@@ -100,7 +100,7 @@ export default function CartReports({ reportTypes, report, filters, options }: P
                 <div className="space-y-2">
                     <FilterBar activeCount={[filters.from || filters.to, filters.department, filters.type, filters.status, filters.stage, filters.escalation].filter(Boolean).length}>
                         <DateRangeFilter
-                            label={filters.report === 'escalations' ? 'Escalated' : 'Received'}
+                            label={filters.report === 'escalations' ? 'Notice sent' : 'Received'}
                             from={filters.from ?? ''}
                             to={filters.to ?? ''}
                             onChange={(from, to) => apply({ from: from || null, to: to || null })}
@@ -110,13 +110,13 @@ export default function CartReports({ reportTypes, report, filters, options }: P
                         <SelectFilter label="Any status" value={filters.status ?? ''} onChange={(v) => apply({ status: v || null })} options={options.statuses.map((s) => ({ value: s.id, label: s.label }))} />
                         <SelectFilter label="Any stage" value={filters.stage ?? ''} onChange={(v) => apply({ stage: v || null })} options={options.stages.map((s) => ({ value: s, label: s }))} />
                         <SelectFilter
-                            label="Any escalation"
+                            label="Any overdue notice"
                             value={filters.escalation ?? ''}
                             onChange={(v) => apply({ escalation: v || null })}
                             options={[
-                                { value: 'active', label: 'Active escalation' },
-                                { value: 'resolved', label: 'Resolved escalation' },
-                                { value: 'none', label: 'Never escalated' },
+                                { value: 'active', label: 'Notice open' },
+                                { value: 'resolved', label: 'Notice closed' },
+                                { value: 'none', label: 'No notice' },
                             ]}
                         />
                         {hasFilters && <ResetButton onClick={() => router.get('/cart/reports', { report: filters.report }, { preserveState: true, replace: true })} />}
@@ -133,7 +133,7 @@ export default function CartReports({ reportTypes, report, filters, options }: P
                     ))}
                 </div>
 
-                <Panel title={current.label} description={plural(report.rows.length, 'row')}>
+                <Panel className="tng-snap" title={current.label} description={plural(report.rows.length, 'row')}>
                     {report.rows.length === 0 ? (
                         <EmptyState icon={FileClock} title="No data for these filters" message="Widen the date range or clear some filters." />
                     ) : (

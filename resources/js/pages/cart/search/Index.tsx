@@ -101,13 +101,13 @@ export default function CartSearch({ rows, options, selected }: Props) {
                     <SelectFilter label="Any handler" value={handler} onChange={setHandler} options={handlers.map((name) => ({ value: name, label: name }))} />
                     <SelectFilter label="Any status" value={status} onChange={setStatus} options={STATUS_ORDER.map((s) => ({ value: s, label: MONITOR_STATUS[s].label }))} />
                     <SelectFilter
-                        label="Any escalation"
+                        label="Any overdue notice"
                         value={escalation}
                         onChange={setEscalation}
                         options={[
-                            { value: 'active', label: 'Active escalation' },
-                            { value: 'resolved', label: 'Resolved escalation' },
-                            { value: 'none', label: 'Never escalated' },
+                            { value: 'active', label: 'Notice open' },
+                            { value: 'resolved', label: 'Notice closed' },
+                            { value: 'none', label: 'No notice' },
                         ]}
                     />
                     <DateRangeFilter
@@ -120,7 +120,7 @@ export default function CartSearch({ rows, options, selected }: Props) {
                     />
                 </FilterBar>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+                <div className="tng-snap grid grid-cols-1 gap-5 lg:grid-cols-5">
                     <Panel
                         title={hasCriteria ? `${results.length} result${results.length === 1 ? '' : 's'}` : 'Recent documents'}
                         description={hasCriteria && results.length > RESULT_LIMIT ? `Showing the first ${RESULT_LIMIT} — refine your search to narrow it down` : undefined}

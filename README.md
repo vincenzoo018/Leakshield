@@ -35,10 +35,12 @@ php artisan migrate           # applies any new migrations
 npm run build
 ```
 
-## ARTA escalation monitor (CART)
+## Overdue notices (ARTA monitor, CART)
 
-The CART module checks every active document against its ARTA processing period. Run the scheduler so it runs
-every five minutes:
+The CART module checks every active document against its ARTA processing period. Nothing is ever approved
+automatically: when a document passes its deadline it stays with the person holding it, who gets an overdue notice
+by SMS and email (1st Notice, 2nd Notice, Final Notice, each sent once), and CART is alerted. Run the scheduler so
+it runs every five minutes:
 
 ```bash
 php artisan schedule:work     # development
@@ -50,10 +52,10 @@ Without the scheduler it still runs (at most once a minute) whenever CART pages 
 
 ## Email notifications
 
-Important events are emailed: completed / released / ready-for-release / extended / deemed-approved documents,
-ARTA escalations (the handler; the applicant once at Overdue) and documents returned for correction. Applicants only
-get an email when the Receiving Clerk recorded their address. Every email is logged in **Admin → Email Dashboard**,
-where failed ones can be retried after the address is corrected.
+Important events are emailed: completed / released / ready-for-release / extended documents, overdue notices (the
+person holding the document; the applicant once at the Final Notice) and documents returned for correction. The
+Receiving Clerk must record every applicant's email address and a real mobile number. Every email is logged in
+**Admin → Email Dashboard**, where failed ones can be retried after the address is corrected.
 
 1. In your local `.env` (never in `.env.example` or Git) set the Gmail account and a Google **App Password**
    (Google Account → Security → 2-Step Verification → App passwords; never the normal password):

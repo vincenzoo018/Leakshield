@@ -19,8 +19,6 @@ class Document extends Model
     /** Document files are private: served only through DocumentFileController after an access check */
     public const FILE_DISK = 'local';
 
-    /** No action within the ARTA period (RA 11032 Sec. 10) or the Mayor's 10 days (LGC Sec. 54): for release */
-    public const STATUS_DEEMED_APPROVED = 'deemed_approved';
 
     /** An ordinance / resolution vetoed by the Mayor: closed and returned to whoever filed it */
     public const STATUS_VETOED = 'vetoed';
@@ -62,8 +60,6 @@ class Document extends Model
         'route_based',
         'signed_file_path',
         'signed_copy_signatures',
-        'deemed_approved_at',
-        'deemed_approval_basis',
         'mayor_received_at',
         'mayor_action_due_date',
         'held_for_user_id',
@@ -79,7 +75,6 @@ class Document extends Model
         'requires_signature' => 'boolean',
         'route_based' => 'boolean',
         'signed_copy_signatures' => 'integer',
-        'deemed_approved_at' => 'datetime',
         'mayor_received_at' => 'datetime',
         'mayor_action_due_date' => DateOnly::class,
     ];
@@ -233,7 +228,7 @@ class Document extends Model
         return $this->hasOne(DocumentExtension::class, 'document_id', 'document_id');
     }
 
-    /** Signed / vetoed / deemed approved by the Mayor (ordinances and resolutions), oldest first */
+    /** Signed / vetoed by the Mayor (ordinances and resolutions), oldest first */
     public function mayoralActions()
     {
         return $this->hasMany(MayoralAction::class, 'document_id', 'document_id')->orderBy('id');
@@ -278,6 +273,23 @@ class Document extends Model
      * The document is with this user: the assigned holder, or anyone in the holding office while it is
      * unassigned. Mirrors resources/js/lib/document-holder.ts.
      */
+    /**
+     * Internal documents belong to the offices handling them: the Receiving Clerk sees their record only (reference
+     * and tracking number, type, office, sender, dates, status, who holds it and the progress bar), never the file,
+     * discussion, audit trail, signatories, routing slip, deadline or paper location, unless it is with the clerk.
+     */
+    public function isRecordOnlyFor(?User $user): bool
+    {
+        if (!$user || !$this->is_internal || !$user->hasRole('Receiving Clerk') || (int) $this->submitted_by === (int) $user->id) {
+            return false;
+        }
+        $withClerk = $this->current_holder_id
+            ? (int) $this->current_holder_id === (int) $user->id
+            : $this->current_holder_department_id && (int) $this->current_holder_department_id === (int) $user->department_id;
+
+        return !$withClerk;
+    }
+
     public function isHeldBy(User $user): bool
     {
         return $this->current_holder_id
@@ -286,12 +298,12 @@ class Document extends Model
     }
 
     /**
-     * Who may record where the paper original is kept: the Receiving Clerk for any document; for an internal
-     * document, which never passes through the clerk, also whoever has it now (the sender once it is closed).
+     * Who may record where the paper original is kept: the Receiving Clerk for an external document; for an internal
+     * document, which never passes through the clerk, whoever has it now (the sender once it is closed).
      */
     public function paperLocationRecordableBy(User $user): bool
     {
-        if ($user->hasRole('Receiving Clerk')) {
+        if ($user->hasRole('Receiving Clerk') && !$this->isRecordOnlyFor($user)) {
             return true;
         }
         if (!$this->is_internal) {
@@ -308,10 +320,6 @@ class Document extends Model
         return in_array(strtolower((string) $this->status), self::CLOSED_STATUSES, true);
     }
 
-    public function isDeemedApproved(): bool
-    {
-        return $this->deemed_approved_at !== null;
-    }
 
     /** Ordinances and resolutions: the Mayor must sign or veto within 10 calendar days of receipt (LGC Sec. 54) */
     public function requiresMayoralAction(): bool

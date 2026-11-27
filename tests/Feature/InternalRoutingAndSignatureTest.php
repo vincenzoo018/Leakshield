@@ -117,13 +117,56 @@ class InternalRoutingAndSignatureTest extends TestCase
         $this->actingAs($this->clerk)->get('/receiving/documents')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('dbDocuments', fn ($docs) => collect($docs)->pluck('document_id')->intersect([$doc->document_id, $other->document_id])->count() === 2
                 && collect($docs)->firstWhere('document_id', $doc->document_id)['current_holder']['id'] === $this->recipient->id));
-        // ...and found by tracking number on the Location Map
-        $this->get('/receiving/location-map?q=' . $doc->tracking_number)->assertRedirect("/receiving/documents/{$doc->document_id}/location-map");
+        // ...but its deadline and paper location are not the clerk's to look into
+        $this->get('/receiving/location-map?q=' . $doc->tracking_number)->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('document', null)->where('notFound', true)->where('internal', true));
         $this->get("/receiving/documents/{$doc->document_id}/location-map")->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('document.holder', $this->recipient->name));
+            ->where('document', null)->where('internal', true));
+        $this->get("/receiving/documents/{$doc->document_id}/arta-timeline")->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('document', null)->where('internal', true)
+            ->where('recent', fn ($recent) => collect($recent)->doesntContain('document_id', $doc->document_id)));
 
         // Only the holder acts on it
         $this->post("/documents/{$doc->document_id}/accept")->assertForbidden();
+    }
+
+    public function test_the_clerk_sees_only_the_record_of_an_internal_document(): void
+    {
+        $doc = $this->fileDocument($this->sender, ['signatories' => [$this->recipient->id]]);
+        $id = $doc->document_id;
+        $this->actingAs($this->sender)->post("/documents/{$id}/comments", ['comment' => 'Salary lines are final.'])->assertSessionHasNoErrors();
+
+        // Normal classification, still internal: the record and the progress bar only
+        $this->actingAs($this->clerk)->get("/receiving/documents/{$id}")
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('dbDocument.record_only', true)
+                ->where('dbDocument.reference_number', $doc->reference_number)
+                ->where('dbDocument.tracking_number', $doc->tracking_number)
+                ->where('dbDocument.current_holder.id', $this->recipient->id)
+                ->where('dbDocument.title', 'Restricted Document')
+                ->where('dbDocument.attachment_path', null)
+                ->where('dbDocument.compliance', null)
+                ->where('dbDocument.paper_location', null)
+                ->where('dbDocument.arta_due_date', null)
+                ->where('dbDocument.routing_slips', [])
+                ->where('dbDocument.signatories', [])
+                ->where('dbAuditTrail', [])
+                ->where('dbComments', [])
+                ->where('dbAttachments', []));
+
+        // Nor in the clerk's Audit Trail and Routing Slips pages
+        $this->get('/receiving/audit-trail')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actionLogs', fn ($logs) => collect($logs)->doesntContain('document_id', $id)));
+        $this->get('/receiving/routing-slips')->assertOk();
+        $this->assertTrue(collect(app(\App\Services\RoutingSlip\RoutingSlipRepository::class)->getSlipsForUser($this->clerk))
+            ->doesntContain('document_id', $id));
+
+        // The people handling it still see everything
+        $this->actingAs($this->recipient)->get("/department-head/documents/{$id}")
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('dbDocument.record_only', false)
+                ->where('dbDocument.title', 'Salary Adjustment Memo')
+                ->where('dbComments', fn ($comments) => collect($comments)->isNotEmpty()));
     }
 
     public function test_whoever_has_an_internal_document_records_where_its_paper_original_is(): void
@@ -142,9 +185,9 @@ class InternalRoutingAndSignatureTest extends TestCase
                 ->where('dbDocument.paper_location.can_record', false)
                 ->where('dbDocument.paper_location.current.cabinet', 'Cabinet 2')
                 ->where('dbDocument.paper_location.current.recorded_by', $this->recipient->name));
-        // The clerk still records it for any document
-        $this->actingAs($this->clerk)->post("/receiving/documents/{$doc->document_id}/physical-location", ['cabinet' => 'Records Vault'] + $place)->assertSessionHasNoErrors();
-        $this->assertSame(['Records Vault', 'Cabinet 2'], $doc->physicalLocations()->pluck('cabinet')->all());
+        // The clerk does not record (or see) where an internal document's original is kept
+        $this->actingAs($this->clerk)->post("/receiving/documents/{$doc->document_id}/physical-location", ['cabinet' => 'Records Vault'] + $place)->assertForbidden();
+        $this->assertSame(['Cabinet 2'], $doc->physicalLocations()->pluck('cabinet')->all());
     }
 
     public function test_same_office_document_requires_a_named_person(): void
@@ -178,17 +221,18 @@ class InternalRoutingAndSignatureTest extends TestCase
         $id = $doc->document_id;
         $this->actingAs($this->sender)->post("/documents/{$id}/comments", ['comment' => 'Budget lines 4-7 are final.'])->assertSessionHasNoErrors();
 
-        // Clerk: metadata and trail only
+        // Clerk: the record only
         $this->actingAs($this->clerk)->get("/receiving/documents/{$id}")
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('dbDocument.title', 'Confidential Document')
                 ->where('dbDocument.attachment_path', null)
                 ->where('dbDocument.ocr_text', null)
                 ->where('dbDocument.is_confidential_hidden', true)
+                ->where('dbDocument.record_only', true)
                 ->where('dbDocument.reference_number', $doc->reference_number)
                 ->where('dbComments', [])
                 ->where('dbAttachments', [])
-                ->where('dbAuditTrail', fn ($trail) => collect($trail)->every(fn ($row) => !str_contains($row['description'], 'Budget lines'))));
+                ->where('dbAuditTrail', []));
 
         $this->get('/receiving/documents')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('dbDocuments.0.title', 'Confidential Document')
@@ -335,9 +379,9 @@ class InternalRoutingAndSignatureTest extends TestCase
         $this->assertStringNotContainsString('ip_address', $body);
         $this->assertSame(['Submit'], collect($response->json('auditTrail'))->pluck('action')->all());
 
-        // The people it was sent to and the clerk who monitors it; staff outside it get "not found"
+        // The people it was sent to; staff outside it (the Receiving Clerk included) get "not found"
         $this->actingAs($this->recipient)->getJson("/api/track/{$tracking}")->assertOk();
-        $this->actingAs($this->clerk)->getJson("/api/track/{$tracking}")->assertOk();
+        $this->actingAs($this->clerk)->getJson("/api/track/{$tracking}")->assertNotFound();
         $this->actingAs($this->mayor)->getJson("/api/track/{$tracking}")->assertNotFound();
 
         // A deactivated account still signed in on a phone sees nothing either

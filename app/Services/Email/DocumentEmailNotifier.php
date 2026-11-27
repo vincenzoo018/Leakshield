@@ -14,9 +14,8 @@ use Illuminate\Support\Str;
 
 /**
  * The events that send an email, who receives it and what it says (the wording of every email lives here):
- * the SMS events (completed, ready for pickup, released, extension, deemed approved, ARTA escalation) plus a
- * document returned for correction. The Receiving Clerk is emailed only when a deemed-approved document waits for
- * release; the applicant once more when their document becomes overdue. Everything else stays in-app.
+ * the SMS events (completed, ready for pickup, released, extension, overdue notice) plus a document returned for
+ * correction; the applicant once more when their document reaches its final overdue notice. Everything else stays in-app.
  *
  * Applicants get the tracking number, what happened and the public tracking link only: never the title, remarks,
  * reasons or files. Staff get the reference number, the title unless the document is confidential, and a link that
@@ -33,10 +32,9 @@ class DocumentEmailNotifier
     public const RETURNED = 'document_returned';
     public const ESCALATED = 'arta_escalation';
     public const EXTENDED = 'processing_extended';
-    public const DEEMED_APPROVED = 'deemed_approved';
     public const TEST = 'test';
 
-    /** Automatic ARTA levels; a handler's own "Escalate to CART" (Manual) is not emailed back to them */
+    /** Automatic notice levels; a handler's own "Report to CART" (Manual) is not emailed back to them */
     private const ESCALATION_LEVELS = [ArtaEscalation::LEVEL_WARNING, ArtaEscalation::LEVEL_CRITICAL, ArtaEscalation::LEVEL_OVERDUE];
 
     private const CITY_HALL = 'the Receiving Section, City Hall of Mati';
@@ -104,23 +102,8 @@ class DocumentEmailNotifier
         });
     }
 
-    /** No action within the processing period (RA 11032 Sec. 10): the applicant, and the Receiving Clerk who releases it. */
-    public function deemedApproved(Document $document, ?User $clerk): void
-    {
-        $this->afterCommit(function () use ($document, $clerk) {
-            $this->toApplicant($document, self::DEEMED_APPROVED, 'deemed-approved', 'Document Deemed Approved', [
-                "Your document {$this->applicantRef($document)} is deemed approved under RA 11032 because it was not acted on within its processing period.",
-                'It is ready for release at ' . self::CITY_HALL . '.',
-            ]);
-            if ($clerk) {
-                $this->toStaff($clerk, $document, self::DEEMED_APPROVED, "document:{$document->document_id}:deemed-approved:user:{$clerk->id}", 'Deemed Approved, Ready for Release', [
-                    "{$this->staffLabel($document)} was deemed approved under RA 11032 and is waiting for you to release it to the applicant.",
-                ]);
-            }
-        });
-    }
 
-    /** ARTA escalation level reached: the current handler (office head while an office holds it); the applicant once, at Overdue. */
+    /** Overdue notice (1st, 2nd, Final): the person holding it (office head while an office holds it); the applicant once, at the final notice. */
     public function escalated(Document $document, ArtaEscalation $escalation): void
     {
         $this->afterCommit(function () use ($document, $escalation) {
@@ -130,15 +113,16 @@ class DocumentEmailNotifier
             }
 
             if ($handler = $this->currentHandler($document)) {
-                $this->toStaff($handler, $document, self::ESCALATED, "escalation:{$escalation->escalation_id}:user:{$handler->id}", "ARTA Escalation ({$level})", [
-                    "{$this->staffLabel($document)} has passed its processing deadline and was escalated ({$level}).",
+                $label = ArtaEscalation::label($level);
+                $this->toStaff($handler, $document, self::ESCALATED, "escalation:{$escalation->escalation_id}:user:{$handler->id}", "Overdue Document ({$label})", [
+                    "{$this->staffLabel($document)} is overdue and still with you. This is your " . strtolower($label) . '.',
                     "It is {$escalation->overdue_days} day(s) past its {$escalation->arta_threshold}-day processing period. Please act on it in TrackNGo.",
                 ]);
             }
             if ($level === ArtaEscalation::LEVEL_OVERDUE) {
                 $this->toApplicant($document, self::ESCALATED, 'overdue', 'Update on Your Document', [
                     "Processing of your document {$this->applicantRef($document)} is taking longer than its set processing time.",
-                    'The delay has been escalated, and the responsible office has been asked to act on it.',
+                    'The office handling it has been reminded to act on it.',
                 ]);
             }
         });

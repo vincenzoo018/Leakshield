@@ -7,7 +7,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
-/** A Philippine mobile number in a common format (09…, 9…, 63…, +63…); see PhilippineMobile. */
+/** A real Philippine mobile number (network prefix, not filler) in a common format (09…, 9…, 63…, +63…); see PhilippineMobile. */
 class PhilippineMobileNumber implements ValidationRule
 {
     public const MESSAGE = 'Please enter a valid Philippine mobile number.';
@@ -16,8 +16,13 @@ class PhilippineMobileNumber implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (!is_string($value) || !PhilippineMobile::isValid($value)) {
+        if (!is_string($value)) {
             $fail(self::MESSAGE);
+
+            return;
+        }
+        if ($problem = PhilippineMobile::problem($value)) {
+            $fail($problem);
         }
     }
 

@@ -217,7 +217,7 @@ class ReportService implements ReportServiceInterface
 
         // SLA breach trends
         if ($violationsCount > 0) {
-            $insights[] = "{$violationsCount} document(s) have exceeded ARTA deadlines and are flagged for expedited review or escalation.";
+            $insights[] = "{$violationsCount} document(s) are past their ARTA deadlines; the people holding them get overdue notices until they act.";
         } else {
             $insights[] = "All tracked documents are currently compliant with statutory Republic Act 11032 (ARTA) timelines.";
         }

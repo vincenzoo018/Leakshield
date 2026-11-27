@@ -131,8 +131,8 @@ export const MONITOR_STATUS: Record<MonitorStatus, { label: string; short: strin
         text: 'text-red-700',
     },
     escalated: {
-        label: 'Escalated',
-        short: 'Escalated',
+        label: 'Notice sent',
+        short: 'Notice sent',
         icon: ShieldAlert,
         badge: 'bg-rose-100 text-rose-800 ring-rose-700/25',
         dot: 'bg-rose-700',
@@ -159,11 +159,19 @@ export const LEVEL_STYLE: Record<EscalationLevel, string> = {
     Manual: 'bg-violet-50 text-violet-700 ring-violet-600/20',
 };
 
+/** What people see for each stored level (mirrors ArtaEscalation::LABELS): overdue notices are numbered */
+export const LEVEL_LABEL: Record<EscalationLevel, string> = {
+    Warning: '1st Notice',
+    Critical: '2nd Notice',
+    Overdue: 'Final Notice',
+    Manual: 'Reported to CART',
+};
+
 export const LEVEL_HINT: Record<EscalationLevel, string> = {
-    Warning: '1–2 days past the processing period',
-    Critical: '3–5 days past the processing period',
-    Overdue: 'More than 5 days past the processing period',
-    Manual: 'Escalated to CART by a handler',
+    Warning: 'Sent on the 1st and 2nd day overdue',
+    Critical: 'Sent on the 3rd to 5th day overdue',
+    Overdue: 'Sent after more than 5 days overdue',
+    Manual: 'Reported to CART by the person handling it',
 };
 
 // ── Formatters ─────────────────────────────────────────────────────────────────────────────────

@@ -9,7 +9,6 @@ class MayoralAction extends Model
 {
     public const SIGNED = 'signed';
     public const VETOED = 'vetoed';
-    public const DEEMED_APPROVED = 'deemed_approved';
 
     protected $table = 'mayoral_action';
 

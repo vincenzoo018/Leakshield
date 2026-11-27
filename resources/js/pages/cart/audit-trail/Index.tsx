@@ -66,14 +66,14 @@ export default function CartAuditTrail({ entries, pagination, filters, users, do
         <TrackngoLayout role="cart">
             <Head title="Audit Trail" />
 
-            <PageHeader title="Audit Trail" description="Document actions and escalations" />
+            <PageHeader title="Audit Trail" description="Document actions and overdue notices" />
 
             <div className="space-y-4 pb-10">
                 <TabNavigation<Kind>
                     tabs={[
                         { id: 'all', label: 'All activity' },
                         { id: 'workflow', label: 'Workflow actions' },
-                        { id: 'monitoring', label: 'Escalation & monitoring' },
+                        { id: 'monitoring', label: 'Overdue notices & monitoring' },
                     ]}
                     activeTab={(filters.kind as Kind) ?? 'all'}
                     onChange={(kind) => apply({ kind: kind === 'all' ? null : kind })}
@@ -89,7 +89,7 @@ export default function CartAuditTrail({ entries, pagination, filters, users, do
                     <DateRangeFilter label="Date" from={filters.from ?? ''} to={filters.to ?? ''} onChange={(from, to) => apply({ from: from || null, to: to || null })} />
                 </FilterBar>
 
-                <Panel
+                <Panel className="tng-snap"
                     title={`${pagination.total} record${pagination.total === 1 ? '' : 's'}`}
                     aside={
                         <div className="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@ function ActionLabel({ entry }: { entry: Entry }) {
                 entry.kind === 'monitoring' ? 'bg-rose-50 text-rose-700 ring-rose-600/15' : 'bg-slate-50 text-slate-700 ring-slate-500/15',
             )}
         >
-            {entry.action === 'escalated' ? 'Escalated to CART' : entry.action}
+            {entry.action === 'escalated' ? 'Reported to CART' : entry.action}
         </span>
     );
 }

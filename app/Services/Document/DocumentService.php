@@ -28,8 +28,7 @@ class DocumentService implements DocumentServiceInterface
 {
     /**
      * Actions only the current holder may perform: once a user forwards / approves the document it is out of
-     * their hands until it is returned to them. Escalation to CART and comments stay open to anyone who can
-     * view the document.
+     * their hands until it is returned to them. Comments stay open to anyone who can view the document.
      */
     private const HOLDER_ONLY_ACTIONS = [
         'receive', 'accept', 'review', 'endorse', 'forward', 'approveRoute',
@@ -349,7 +348,7 @@ class DocumentService implements DocumentServiceInterface
             'accept'                    => $this->workflowService->accept($document, $actor, $ipAddress),
             'review'                    => $this->workflowService->review($document, $actor, $ipAddress),
             'endorse'                   => $this->workflowService->endorse($document, $params, $actor, $ipAddress),
-            'escalate'                  => $this->workflowService->escalate($document, $params['justification'] ?? '', $actor, $ipAddress),
+
             'link'                      => $this->workflowService->link($document, $params['tracking_number'] ?? '', $actor, $ipAddress),
             'approveAndRouteToReceiving'=> $this->workflowService->approveAndRouteToReceiving($document, $actor, $ipAddress),
             'approveRoute'              => $this->workflowService->approveOnRoute($document, $actor, $ipAddress),
@@ -391,10 +390,6 @@ class DocumentService implements DocumentServiceInterface
      */
     protected function ensureSignaturesAllow(Document $document, string $action, User $actor): void
     {
-        // Deemed approved by law: it is released as it is, without the signatures still missing (RA 11032 Sec. 10)
-        if ($document->isDeemedApproved()) {
-            return;
-        }
         // An Officer-in-Charge approves (and signs) in the absent official's place
         $actingAs = $this->workflowService->actingAs($document, $actor);
         // On a route only the last approval sends it out, and the route order has already collected the signatures

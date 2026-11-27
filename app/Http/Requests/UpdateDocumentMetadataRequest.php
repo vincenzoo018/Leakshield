@@ -49,9 +49,9 @@ class UpdateDocumentMetadataRequest extends FormRequest
             'client.suffix'       => 'sometimes|nullable|string|max:10',
             'client.organization' => 'sometimes|nullable|string|max:150',
             'client.purpose'      => 'sometimes|required|string|min:5|max:255',
-            // The applicant is texted (and emailed, when an address is given) about important events of the document
+            // The applicant is texted and emailed about important events of the document, so both are required
             'client.contact_number' => ['sometimes', 'required', 'string', new PhilippineMobileNumber()],
-            'client.email'          => 'sometimes|nullable|' . EmailAddress::RULE . '|max:100',
+            'client.email'          => 'sometimes|required|' . EmailAddress::RULE . '|max:100',
         ];
     }
 

@@ -466,7 +466,7 @@ export default function ReportsIndex({
                 </div>
 
                 {/* ── CHARTS SECTION (2 COLUMNS) ────────────────────────────── */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="tng-snap grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Chart 1: Department Bottlenecks & SLA Benchmarks */}
                     <div className="flex flex-col rounded-xl border border-[var(--tng-slate-200)] bg-white p-5 shadow-xs">
                         <div className="flex items-center justify-between mb-4">
@@ -606,7 +606,7 @@ export default function ReportsIndex({
                 </div>
 
                 {/* ── DEPARTMENT BOTTLENECK & DELAYS BREAKDOWN TABLE ──────────── */}
-                <div className="rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
+                <div className="tng-snap rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
                     <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
                         <h2 className="text-[18px] md:text-[20px] font-medium text-[#0066cc]">
                             Department Bottlenecks
@@ -717,7 +717,7 @@ export default function ReportsIndex({
                 </div>
 
                 {/* ── USER-SPECIFIC ACTIVITY LOGS (AUDIT TRAIL) ──────────────── */}
-                <div className="rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
+                <div className="tng-snap rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs overflow-hidden">
                     <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
                         <h2 className="text-[18px] md:text-[20px] font-medium text-[#0066cc]">
                             Activity Log
@@ -774,7 +774,7 @@ export default function ReportsIndex({
                                         const isApproval = ['approve', 'completed', 'endorse', 'release'].some((a) =>
                                              actionLower.includes(a)
                                         );
-                                        const isWarning = ['return', 'reject', 'escalat'].some((a) =>
+                                        const isWarning = ['return', 'reject', 'escalat', 'overdue', 'reported'].some((a) =>
                                              actionLower.includes(a)
                                         );
                                         const isAuth = ['login', 'logout'].some((a) => actionLower.includes(a));

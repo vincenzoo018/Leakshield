@@ -13,8 +13,9 @@ use Illuminate\Support\Collection;
 
 /**
  * LGC Sec. 54: an ordinance / resolution the Sanggunian passes goes to the City Mayor, who must sign or veto it
- * (stating the reasons) within 10 days of receipt; otherwise it is deemed approved as if signed. The 10 calendar
- * days start when the document reaches the Mayor, or the Acting Mayor while one is designated (LGC Sec. 46).
+ * (stating the reasons) within 10 days of receipt. The 10 calendar days start when the document reaches the Mayor,
+ * or the Acting Mayor while one is designated (LGC Sec. 46). Nothing is approved automatically when they pass: the
+ * Mayor's office gets overdue notices (ArtaMonitor) until it is signed or vetoed.
  */
 class MayoralActionService
 {
@@ -53,12 +54,12 @@ class MayoralActionService
             document: $document,
             action: 'Mayoral Period Started',
             description: 'Received by the Office of the Mayor. Under LGC Sec. 54 the Mayor must sign or veto it by '
-                . Carbon::parse($due)->format('M d, Y') . ' (10 calendar days); otherwise it is deemed approved.',
+                . Carbon::parse($due)->format('M d, Y') . ' (10 calendar days).',
             actor: $actor,
         );
     }
 
-    /** The final mayoral action already recorded (signed, vetoed or deemed approved), if any */
+    /** The final mayoral action already recorded (signed or vetoed), if any */
     public function finalAction(Document $document): ?MayoralAction
     {
         return $document->mayoralActions()->latest('id')->first();
@@ -94,15 +95,6 @@ class MayoralActionService
         ]);
     }
 
-    public function recordDeemedApproval(Document $document): MayoralAction
-    {
-        return MayoralAction::create([
-            'document_id' => $document->document_id,
-            'action'      => MayoralAction::DEEMED_APPROVED,
-            'action_date' => now(),
-            'remarks'     => 'No signature or veto within 10 days of receipt by the Office of the Mayor (LGC Sec. 54): deemed approved as if signed.',
-        ]);
-    }
 
     /**
      * What the document page shows for an ordinance / resolution: the countdown, or what the Mayor did.
@@ -143,7 +135,7 @@ class MayoralActionService
         return Document::with(['type', 'currentHolder', 'department'])
             ->whereNotNull('mayor_received_at')
             ->whereDoesntHave('mayoralActions')
-            ->whereRaw('LOWER(status) NOT IN (' . implode(', ', array_fill(0, count(Document::CLOSED_STATUSES) + 1, '?')) . ')', [...Document::CLOSED_STATUSES, Document::STATUS_DEEMED_APPROVED])
+            ->whereRaw('LOWER(status) NOT IN (' . implode(', ', array_fill(0, count(Document::CLOSED_STATUSES), '?')) . ')', Document::CLOSED_STATUSES)
             ->orderBy('mayor_action_due_date')
             ->get()
             ->filter(fn (Document $document) => $document->contentsVisibleTo($viewer) || $viewer->hasRole('Mayor'))

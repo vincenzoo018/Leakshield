@@ -42,7 +42,8 @@ class CartMonitoringService
         'register' => 'Registered and routed', 'forward' => 'Forwarded', 'endorse' => 'Endorsed',
         'approve'  => 'Approved and sent', 'return' => 'Returned', 'resubmit' => 'Resubmitted',
         'route'    => 'Approved and sent', 'oic' => 'Handed over (Officer-in-Charge)',
-        'deemed_approved' => 'Deemed approved — sent for release', 'veto' => 'Vetoed and returned',
+        // Automatic ("deemed") approval was removed in Nov 2026; kept only to label older routing slips
+        'deemed_approved' => 'Sent for release (automatic approval, discontinued)', 'veto' => 'Vetoed and returned',
     ];
 
     public function __construct(
@@ -454,7 +455,7 @@ class CartMonitoringService
             $open = ArtaEscalation::active()->where('document_id', $documentId)->get();
         }
         if ($open->isEmpty()) {
-            throw ValidationException::withMessages(['notes' => 'This document has no open escalation.']);
+            throw ValidationException::withMessages(['notes' => 'This document has no open overdue notice.']);
         }
 
         ArtaEscalation::whereIn('escalation_id', $open->pluck('escalation_id'))->update([
@@ -465,14 +466,14 @@ class CartMonitoringService
         ]);
         Document::whereKey($documentId)->toBase()->update(['is_escalated' => false]);
 
-        $levels = $open->pluck('escalation_level')->unique()->join(', ');
+        $levels = $open->pluck('escalation_level')->unique()->map(fn ($level) => ArtaEscalation::label($level))->join(', ');
         $this->auditTrail->logDocumentAction(
             document: $document,
-            action: 'Resolve Escalation',
-            description: "Escalation ({$levels}) resolved by {$actor->name}. Notes: {$notes}",
+            action: 'Notice Closed',
+            description: "Overdue notice ({$levels}) closed by {$actor->name}. Notes: {$notes}",
             actor: $actor
         );
-        CartAlerts::raise($document, CartAlerts::RESOLVED, 'Escalation resolved: ' . CartAlerts::reference($document) . " by {$actor->name}", read: true);
+        CartAlerts::raise($document, CartAlerts::RESOLVED, 'Notice closed: ' . CartAlerts::reference($document) . " by {$actor->name}", read: true);
     }
 
     /** Notice to the current handler asking them to act; limited to one per handler per cooldown */

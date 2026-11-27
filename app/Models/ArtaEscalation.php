@@ -9,11 +9,24 @@ class ArtaEscalation extends Model
 {
     use HasFactory;
 
-    /** Severity levels from overdue days (see config/arta.php); Manual = escalated to CART by a handler */
+    /** Levels by overdue days (see config/arta.php); Manual = reported to CART by a handler. Stored keys, never shown */
     public const LEVEL_WARNING = 'Warning';
     public const LEVEL_CRITICAL = 'Critical';
     public const LEVEL_OVERDUE = 'Overdue';
     public const LEVEL_MANUAL = 'Manual';
+
+    /** What people see for each level: the overdue notices are numbered (mirrors LEVEL_LABEL in resources/js/lib/cart.ts) */
+    public const LABELS = [
+        self::LEVEL_WARNING  => '1st Notice',
+        self::LEVEL_CRITICAL => '2nd Notice',
+        self::LEVEL_OVERDUE  => 'Final Notice',
+        self::LEVEL_MANUAL   => 'Reported to CART',
+    ];
+
+    public static function label(?string $level): string
+    {
+        return self::LABELS[$level] ?? (string) $level;
+    }
 
     protected $table = 'arta_escalations';
 

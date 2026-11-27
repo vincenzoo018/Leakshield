@@ -45,8 +45,9 @@ const TYPE_LABELS: Record<string, string> = {
     ready_for_pickup: 'Ready for release',
     document_released: 'Released',
     processing_extended: 'Extended',
-    deemed_approved: 'Deemed approved',
-    arta_escalation: 'ARTA escalation',
+    // Sent before automatic approval was removed (Nov 2026)
+    deemed_approved: 'Automatic approval (discontinued)',
+    arta_escalation: 'Overdue notice',
     test: 'Test',
 };
 
@@ -209,7 +210,7 @@ export default function EmailDashboard({
                     />
                 </div>
 
-                <div className="w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
+                <div className="tng-snap w-full overflow-hidden rounded-xl border border-[var(--tng-slate-200)] bg-white shadow-xs">
                     <div className="w-full overflow-x-auto">
                         <table className="w-full border-collapse text-left text-[13px] text-slate-700">
                             <thead className="border-b border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)]">

@@ -19,8 +19,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Receiving → ARTA Timeline and Location Map for any document, opened from its page or found by tracking /
- * reference number. Both show record data only (never the file), so the clerk may open them for every document.
+ * Receiving → ARTA Timeline and Location Map, opened from a document's page or found by tracking / reference number.
+ * Both show record data only (never the file). Internal documents are left out: their deadline and paper location
+ * belong to the offices handling them (Document::isRecordOnlyFor).
  */
 class DocumentLookupController extends Controller
 {
@@ -37,29 +38,39 @@ class DocumentLookupController extends Controller
         $q = strtoupper(trim((string) $request->query('q', '')));
         if ($q !== '') {
             $document = Document::where('tracking_number', $q)->orWhere('reference_number', preg_replace('/^PENDING-/', '', $q))->first();
-            if ($document) {
+            if ($document && !$document->isRecordOnlyFor($request->user())) {
                 return redirect("/receiving/documents/{$document->document_id}/{$page}");
             }
         }
 
+        return $this->searchPage($page, $q, $q !== '', isset($document) && $document !== null);
+    }
+
+    /** The search page; $internal when the number belongs to an internal document the clerk may not look into */
+    private function searchPage(string $page, string $q, bool $notFound, bool $internal = false): Response
+    {
         return Inertia::render($page === 'arta-timeline' ? 'receiving/documents/ArtaTimeline' : 'receiving/documents/LocationMap', [
             'document' => null,
             'query'    => $q,
-            'notFound' => $q !== '',
+            'notFound' => $notFound,
+            'internal' => $internal,
             'recent'   => $this->recent(),
         ]);
     }
 
-    public function artaTimeline(int $id): Response
+    public function artaTimeline(Request $request, int $id): Response
     {
         $document = Document::with(['type', 'extension.extender', 'department', 'currentHolder', 'currentHolderDepartment'])->findOrFail($id);
+        if ($document->isRecordOnlyFor($request->user())) {
+            return $this->searchPage('arta-timeline', (string) ($document->tracking_number ?: $document->reference_number), true, true);
+        }
         $timing = $this->clock->evaluate($document);
         $assigned = $this->calendar->day($timing['assigned_at']);
         $due = $this->calendar->deadlineFor($document);
         $originalDue = $document->extension ? $this->calendar->day($document->extension->previous_due_date) : $due;
         $closed = ArtaClock::isClosed($document);
         $end = $closed
-            ? $this->calendar->day($document->deemed_approved_at ?? $document->completed_at ?? $document->updated_at)
+            ? $this->calendar->day($document->completed_at ?? $document->updated_at)
             : $this->calendar->day(now());
         $last = $end->greaterThan($due) ? $end : $due;
         $working = $timing['working_days'];
@@ -100,7 +111,7 @@ class DocumentLookupController extends Controller
                     'days'        => $document->extension->extended_days,
                     'notified'    => $document->extension->notified_client,
                 ] : null,
-                'deemed'         => $document->deemed_approved_at ? ['at' => $document->deemed_approved_at->toIso8601String(), 'basis' => $document->deemed_approval_basis] : null,
+
                 'mayoral'        => $this->mayoral->present($document),
             ],
             'days'     => $days,
@@ -111,9 +122,12 @@ class DocumentLookupController extends Controller
         ]);
     }
 
-    public function locationMap(int $id): Response
+    public function locationMap(Request $request, int $id): Response
     {
         $document = Document::with(['currentHolder.role', 'currentHolderDepartment', 'heldFor', 'department', 'type', 'physicalLocations.department', 'physicalLocations.recorder'])->findOrFail($id);
+        if ($document->isRecordOnlyFor($request->user())) {
+            return $this->searchPage('location-map', (string) ($document->tracking_number ?: $document->reference_number), true, true);
+        }
         $hops = $this->monitoring->hops(collect([$document]))->get($document->document_id, collect())->values();
         $current = null;
         if ($document->route_based && !$document->isClosed()) {
@@ -155,7 +169,7 @@ class DocumentLookupController extends Controller
     public function storePhysicalLocation(Request $request, int $id, AuditTrailServiceInterface $auditTrail): RedirectResponse
     {
         $document = Document::findOrFail($id);
-        abort_unless($document->paperLocationRecordableBy($request->user()), 403, 'Only the Receiving Clerk or the person who has this document can record where its paper original is kept.');
+        abort_unless($document->paperLocationRecordableBy($request->user()), 403, 'Only the Receiving Clerk (external documents) or the person who has this document can record where its paper original is kept.');
         $data = $request->validate([
             'department_id' => 'required|integer|exists:departments,department_id',
             'cabinet'       => 'required|string|max:100',
@@ -192,10 +206,11 @@ class DocumentLookupController extends Controller
         ];
     }
 
-    /** Documents still in process, nearest deadline first (shown on the search page) */
+    /** External documents still in process, nearest deadline first (shown on the search page) */
     private function recent(): array
     {
         return Document::with('type')
+            ->where('is_internal', false)
             ->whereRaw('LOWER(status) NOT IN (' . ArtaClock::placeholders() . ')', ArtaClock::CLOSED_STATUSES)
             ->orderBy('arta_due_date')
             ->limit(8)

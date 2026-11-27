@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { AlarmClock, BellOff, CalendarClock, CheckCheck, Clock, Hourglass, Scale, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlarmClock, BellOff, CalendarClock, CheckCheck, Clock, Hourglass, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, FilterBar, PageHeader, Panel, SearchInput, SelectFilter, StatusBadge, buttonStyles } from '@/components/trackngo/cart/CartUi';
@@ -44,7 +44,7 @@ const TYPE_STYLE: Record<string, { icon: LucideIcon; chip: string }> = {
     arta_inactive: { icon: Hourglass, chip: 'bg-slate-100 text-slate-600' },
     arta_resolved: { icon: ShieldCheck, chip: 'bg-emerald-50 text-emerald-600' },
     arta_deadline_changed: { icon: CalendarClock, chip: 'bg-blue-50 text-[#0066cc]' },
-    arta_deemed_approved: { icon: Scale, chip: 'bg-violet-50 text-violet-700' },
+
 };
 
 export default function CartAlertsIndex({ alerts, pagination, filters, types, unreadTotal }: Props) {
@@ -95,7 +95,7 @@ export default function CartAlertsIndex({ alerts, pagination, filters, types, un
 
             <PageHeader
                 title="Alerts"
-                description="Deadline, escalation and inactivity alerts raised by the ARTA monitor. Each alert is raised once per document and level."
+                description="Deadline, overdue-notice and inactivity alerts. Each alert is raised once per document and notice."
                 actions={
                     unreadTotal > 0 && (
                         <button type="button" onClick={markAllRead} className={buttonStyles.secondary}>
@@ -121,7 +121,7 @@ export default function CartAlertsIndex({ alerts, pagination, filters, types, un
                     />
                 </FilterBar>
 
-                <Panel title={`${pagination.total} alert${pagination.total === 1 ? '' : 's'}`} description="Counts on the tabs are unread alerts">
+                <Panel className="tng-snap" title={`${pagination.total} alert${pagination.total === 1 ? '' : 's'}`} description="Counts on the tabs are unread alerts">
                     {alerts.length === 0 ? (
                         <EmptyState icon={BellOff} title="No alerts" message="Nothing matches these filters." />
                     ) : (

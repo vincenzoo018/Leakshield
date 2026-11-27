@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Contracts\DocumentServiceInterface;
 use App\Models\Document;
-use App\Services\Document\DeemedApprovalService;
 use App\Services\Document\ExtensionService;
 use App\Services\Oic\OicService;
 use Illuminate\Http\RedirectResponse;
@@ -14,8 +13,8 @@ use Inertia\Response;
 
 /**
  * Legal deadlines on a document: the one extension of the processing period and its written notice
- * (RA 11032 Sec. 9(b)), the Mayor's veto of an ordinance / resolution (LGC Sec. 54), and the Admin's manual run of
- * the deemed-approval check (RA 11032 Sec. 10 / LGC Sec. 54) that otherwise runs every five minutes.
+ * (RA 11032 Sec. 9(b)) and the Mayor's veto of an ordinance / resolution (LGC Sec. 54). Nothing is approved
+ * automatically when a deadline passes: whoever holds the document gets overdue notices instead (ArtaMonitor).
  */
 class DocumentComplianceController extends Controller
 {
@@ -68,15 +67,5 @@ class DocumentComplianceController extends Controller
         $documents->executeWorkflowAction($id, 'veto', ['reasons' => trim($validated['reasons'])], $request->user(), $request->ip());
 
         return redirect()->back()->with('success', 'Vetoed. The document was closed and returned to the filer with your reasons.');
-    }
-
-    public function runDeemedApprovals(DeemedApprovalService $service): RedirectResponse
-    {
-        $stats = $service->run();
-        $total = $stats['arta'] + $stats['lgc'];
-
-        return redirect()->back()->with('success', $total === 0
-            ? 'Checked: no document has passed its period without action.'
-            : "Checked: {$total} document(s) deemed approved ({$stats['arta']} under RA 11032, {$stats['lgc']} under LGC Sec. 54) and sent for release.");
     }
 }

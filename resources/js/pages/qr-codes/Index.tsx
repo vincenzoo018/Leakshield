@@ -368,7 +368,7 @@ export default function QrCodesIndex({
 
                 {/* ── View Presentation: Table vs Grid ────────────────────────── */}
                 {viewMode === 'table' ? (
-                    <div className="w-full bg-white rounded-xl border border-[var(--tng-slate-200)] shadow-xs overflow-hidden">
+                    <div className="tng-snap w-full bg-white rounded-xl border border-[var(--tng-slate-200)] shadow-xs overflow-hidden">
                         <div className="overflow-x-auto w-full">
                             <table className="w-full text-left border-collapse text-[13px] text-slate-700">
                                 <thead className="bg-[var(--tng-slate-50)] border-b border-[var(--tng-slate-200)]">
@@ -546,7 +546,7 @@ export default function QrCodesIndex({
                 </div>
             ) : (
                 /* ── Grid View ─────────────────────────────────────────── */
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <div className="tng-snap grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                         {paginatedQrCodes.length > 0 ? (
                             paginatedQrCodes.map((qr) => (
                                 <div

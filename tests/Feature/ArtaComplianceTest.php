@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ArtaEscalation;
 use App\Models\AuditTrail;
 use App\Models\Department;
 use App\Models\DigitalSignature;
@@ -17,13 +18,14 @@ use App\Models\SmsNotification;
 use App\Models\SystemNotification;
 use App\Models\User;
 use App\Services\Calendar\WorkingDayCalendar;
+use App\Services\Cart\ArtaMonitor;
 use App\Services\Cart\CartAlerts;
-use App\Services\Document\DeemedApprovalService;
 use App\Services\Document\DocumentRoute;
 use App\Services\Oic\OicService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -31,7 +33,8 @@ use Tests\TestCase;
 
 /**
  * RA 11032 and the Local Government Code: holiday-aware working-day deadlines, the one extension with notice,
- * deemed approval, the Mayor's 10-day sign-or-veto period for ordinances / resolutions, and Officers-in-Charge.
+ * overdue notices instead of any automatic approval, the Mayor's 10-day sign-or-veto period for ordinances /
+ * resolutions, and Officers-in-Charge.
  */
 class ArtaComplianceTest extends TestCase
 {
@@ -126,7 +129,7 @@ class ArtaComplianceTest extends TestCase
             'client'         => [
                 'client_type' => 'Citizen', 'first_name' => 'Ana', 'middle_name' => 'Maria', 'last_name' => 'Reyes',
                 'barangay' => $this->barangay, 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-                'contact_number' => '09171234567', 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
+                'contact_number' => '09175550123', 'email' => 'ana.reyes@example.test', 'receipt_mode' => 'Walk-in', 'purpose' => 'Building permit',
             ],
         ])->assertSessionHasNoErrors();
 
@@ -220,42 +223,44 @@ class ArtaComplianceTest extends TestCase
             ->assertSessionHasErrors(['reason' => 'The processing period has already lapsed; an extension must be given before the deadline.']);
     }
 
-    // ── Deemed approval (RA 11032 Sec. 10) ───────────────────────────────────────────────────────────
+    // ── Past the deadline: overdue notices, never an automatic approval ──────────────────────────────
 
-    public function test_an_unacted_application_is_deemed_approved_and_sent_for_release(): void
+    public function test_a_late_application_stays_with_its_holder_who_gets_an_overdue_notice(): void
     {
         $doc = $this->fileExternal([$this->stop($this->engineer), $this->stop($this->mayor)]);
-        $service = app(DeemedApprovalService::class);
+        $status = $doc->status;
+        $monitor = app(ArtaMonitor::class);
 
         // Still within the due day
         Carbon::setTestNow(Carbon::parse('2026-12-01 23:00', 'Asia/Manila')->utc());
-        $this->assertSame(['arta' => 0, 'lgc' => 0], $service->run());
+        $monitor->run();
+        $this->assertFalse(ArtaEscalation::where('document_id', $doc->document_id)->exists());
 
         Carbon::setTestNow(Carbon::parse('2026-12-02 08:00', 'Asia/Manila')->utc());
-        $this->assertSame(['arta' => 1, 'lgc' => 0], $service->run());
-        $this->assertSame(['arta' => 0, 'lgc' => 0], $service->run(), 'never deemed twice');
+        $monitor->run();
+        $monitor->run();
 
+        // Nothing moves: same status, same holder, nobody skipped on the route
         $doc->refresh();
-        $this->assertSame([Document::STATUS_DEEMED_APPROVED, $this->clerk->id, DeemedApprovalService::BASIS_ARTA], [$doc->status, $doc->current_holder_id, $doc->deemed_approval_basis]);
-        $this->assertTrue(SmsNotification::where('document_id', $doc->document_id)->where('notification_type', 'deemed_approved')->exists());
-        $this->assertSame([
-            'Submitted:done', 'Skipped:skipped', 'Skipped:skipped', 'Release:current',
-        ], collect(app(DocumentRoute::class)->steps($doc))->map(fn ($s) => "{$s['label']}:{$s['status']}")->all());
+        $this->assertSame([$status, $this->engineer->id], [$doc->status, $doc->current_holder_id]);
+        $this->assertNotContains('skipped', array_column(app(DocumentRoute::class)->steps($doc), 'status'));
 
-        // Released without the signatures that never came; it can no longer be returned
-        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/return", ['reason' => 'Try'])->assertSessionHasErrors('reason');
-        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/release")->assertSessionHasNoErrors();
-        $this->assertSame('completed', $doc->refresh()->status);
-    }
+        // The person holding it gets the 1st notice by SMS, once
+        $notice = ArtaEscalation::where('document_id', $doc->document_id)->sole();
+        $this->assertSame([ArtaEscalation::LEVEL_WARNING, $this->engineer->id], [$notice->escalation_level, $notice->notified_user_id]);
+        $sms = SmsNotification::where('document_id', $doc->document_id)->where('notification_type', 'arta_escalation')->sole();
+        $this->assertSame($this->engineer->id, $sms->user_id);
+        $this->assertStringContainsString('is 1 day(s) overdue (1st notice)', $sms->message);
+        $this->assertTrue(AuditTrail::where('document_id', $doc->document_id)->where('action', 'Overdue Notice')->exists());
 
-    public function test_internal_documents_and_documents_waiting_on_the_client_are_not_deemed_approved(): void
-    {
-        $doc = $this->fileExternal([$this->stop($this->engineer)]);
-        $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/return", ['reason' => 'Missing lot plan'])->assertSessionHasNoErrors();
-        $this->assertSame($this->clerk->id, $doc->refresh()->current_holder_id);
+        // The old automatic approval is gone for good
+        $this->assertArrayNotHasKey('documents:deemed-approvals', Artisan::all());
+        $this->post('/admin/deemed-approvals/run')->assertNotFound();
+        $this->assertFalse(SmsNotification::where('notification_type', 'deemed_approved')->exists());
 
-        Carbon::setTestNow(Carbon::parse('2026-12-10 08:00', 'Asia/Manila')->utc());
-        $this->assertSame(['arta' => 0, 'lgc' => 0], app(DeemedApprovalService::class)->run());
+        // The holder still processes it normally
+        $this->approve($this->engineer, $doc);
+        $this->assertSame($this->mayor->id, $doc->refresh()->current_holder_id);
     }
 
     // ── Ordinances / resolutions (LGC Sec. 54) ───────────────────────────────────────────────────────
@@ -269,7 +274,7 @@ class ArtaComplianceTest extends TestCase
             'client' => [
                 'client_type' => 'Government', 'first_name' => 'Sangguniang', 'last_name' => 'Panlungsod',
                 'barangay' => $this->barangay, 'city_municipality' => 'City of Mati', 'province' => 'Davao Oriental',
-                'contact_number' => '09171234567', 'receipt_mode' => 'Walk-in', 'purpose' => 'For approval of the Mayor',
+                'contact_number' => '09175550123', 'email' => 'sp@example.test', 'receipt_mode' => 'Walk-in', 'purpose' => 'For approval of the Mayor',
             ],
         ])->assertSessionHasErrors('route');
     }
@@ -296,20 +301,25 @@ class ArtaComplianceTest extends TestCase
         $this->assertSame(MayoralAction::VETOED, MayoralAction::where('document_id', $doc->document_id)->sole()->action);
         $this->assertTrue(SystemNotification::where('document_id', $doc->document_id)->where('user_id', $this->clerk->id)->where('title', 'Document Vetoed by the Mayor')->exists());
         $this->assertSame(['Submitted', 'Approved', 'Vetoed', 'Closed'], array_column(app(DocumentRoute::class)->steps($doc), 'label'));
-        $this->assertSame(['arta' => 0, 'lgc' => 0], app(DeemedApprovalService::class)->run());
     }
 
-    public function test_an_ordinance_the_mayor_does_not_act_on_is_deemed_approved_after_ten_days(): void
+    public function test_an_ordinance_the_mayor_does_not_act_on_stays_with_the_mayor_who_gets_an_overdue_notice(): void
     {
         $doc = $this->fileExternal([$this->stop($this->mayor)], $this->ordinance);
+        $status = $doc->status;
         $this->assertSame('2026-12-05', $doc->mayor_action_due_date->toDateString()); // filed straight to the Mayor
 
         Carbon::setTestNow(Carbon::parse('2026-12-06 00:30', 'Asia/Manila')->utc());
-        $this->assertSame(['arta' => 0, 'lgc' => 1], app(DeemedApprovalService::class)->run());
+        app(ArtaMonitor::class)->run();
 
         $doc->refresh();
-        $this->assertSame([Document::STATUS_DEEMED_APPROVED, DeemedApprovalService::BASIS_LGC], [$doc->status, $doc->deemed_approval_basis]);
-        $this->assertSame(MayoralAction::DEEMED_APPROVED, MayoralAction::where('document_id', $doc->document_id)->sole()->action);
+        $this->assertSame([$status, $this->mayor->id], [$doc->status, $doc->current_holder_id]);
+        $this->assertFalse(MayoralAction::where('document_id', $doc->document_id)->exists(), 'never signed on the Mayor\'s behalf');
+        $this->assertSame($this->mayor->id, ArtaEscalation::where('document_id', $doc->document_id)->sole()->notified_user_id);
+
+        // The Mayor can still sign or veto it
+        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/veto", ['reasons' => 'Conflicts with the Revenue Code'])->assertSessionHasNoErrors();
+        $this->assertSame(Document::STATUS_VETOED, $doc->refresh()->status);
     }
 
     public function test_the_mayor_signing_an_ordinance_is_recorded(): void
