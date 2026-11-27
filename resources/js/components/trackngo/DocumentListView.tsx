@@ -11,7 +11,7 @@ import { getArtaDaysLeft } from '@/lib/arta';
 import { isCurrentHolder } from '@/lib/document-holder';
 import { qrDataUrl, useTrackingLink } from '@/lib/qr';
 import type { StandardizedStatus } from '@/lib/status-helper';
-import { getStandardizedStatus } from '@/lib/status-helper';
+import { getStandardizedStatus, isFinalizedOrArchived } from '@/lib/status-helper';
 import { cn } from '@/lib/utils';
 
 export type DocumentListTab = {
@@ -491,7 +491,8 @@ export function DocumentListView({
                                             <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                                                 <Link href={url} className={cn(textButton, 'text-[#0066cc] hover:bg-blue-50')}>Open</Link>
                                                 <button type="button" onClick={() => setQrDoc(doc)} className={cn(textButton, 'text-slate-600 hover:bg-slate-100')}>QR</button>
-                                                {deleteUrl && (
+                                                {/* Finished documents are official records: never deleted (the server refuses too) */}
+                                                {deleteUrl && !isFinalizedOrArchived(doc.status) && (
                                                     <button
                                                         type="button"
                                                         onClick={() => {

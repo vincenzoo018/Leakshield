@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
-import React, { useState } from 'react';
 import { Lock, Download, AlertCircle, ShieldCheck, Printer } from 'lucide-react';
+import React, { useState } from 'react';
+import { csrfHeaders } from '@/lib/csrf';
+import { openForPrinting, printableKind, printFile } from '@/lib/print-file';
 import {
     BaseModal,
     ModalSection,
@@ -9,7 +11,6 @@ import {
     ModalSecondaryButton,
 } from './BaseModal';
 import { PinInput } from './DocumentPinFields';
-import { csrfHeaders } from '@/lib/csrf';
 
 type Props = {
     isOpen: boolean;
@@ -23,7 +24,7 @@ type Props = {
     revisionId?: number | null;
     onSuccess: (message: string) => void;
     identifier?: string;
-    /** 'print' opens the browser's print dialog for the verified file (PDF / image); Word files are downloaded */
+    /** 'print' opens the browser's print window (printer, copies, paper size) for the verified file */
     mode?: 'download' | 'print';
 };
 
@@ -31,35 +32,12 @@ type Props = {
  * Every download / export asks for the account's 6-digit document PIN (checked by the server, locked after too
  * many wrong tries). Accounts without a PIN are sent to Profile Settings to set one.
  */
-/** Print a file the server streamed after the PIN check: a hidden frame opens the browser's print dialog */
-function printBlob(blob: Blob): void {
-    const url = URL.createObjectURL(blob);
-    const frame = document.createElement('iframe');
-    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-    frame.src = url;
-    frame.onload = () => {
-        window.setTimeout(() => {
-            try {
-                frame.contentWindow?.focus();
-                frame.contentWindow?.print();
-            } catch {
-                // The browser refused to print from the frame: open the file so it can be printed from there
-                window.open(url, '_blank');
-            }
-        }, 300);
-    };
-    document.body.appendChild(frame);
-    // The print dialog keeps reading the file while it is open
-    window.setTimeout(() => {
-        frame.remove();
-        URL.revokeObjectURL(url);
-    }, 10 * 60 * 1000);
-}
-
 export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId, variant = null, revisionId = null, onSuccess, identifier, mode = 'download' }: Props) {
     const printing = mode === 'print';
     const [pin, setPin] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    // After the PIN check the file is laid out for printing, which takes a moment for long documents
+    const [preparing, setPreparing] = useState(false);
     const [error, setError] = useState('');
     const [pinNotSet, setPinNotSet] = useState(false);
 
@@ -69,6 +47,7 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
 
         if (pin.length !== 6) {
             setError('Enter your 6-digit document PIN.');
+
             return;
         }
 
@@ -98,25 +77,41 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                 setError(data?.message || (response.status === 419
                     ? 'Your session expired. Please refresh the page and try again.'
                     : 'Security verification failed. Please check your document PIN.'));
+
                 if (data?.code === 'pin_wrong') {
                     setPin('');
                 }
+
                 return;
             }
 
-            // The server streamed the file: print it (PDF / image), or save it with the name it suggested
+            // The server streamed the file: open the browser's print window for it, or save it with the name it suggested
             const blob = isJson ? null : await response.blob();
-            const type = (response.headers.get('content-type') || blob?.type || '').toLowerCase();
-            const printed = Boolean(blob) && printing && (type.includes('pdf') || type.startsWith('image/'));
-            if (blob && printed) {
-                printBlob(blob);
-            } else if (blob) {
-                const disposition = response.headers.get('content-disposition') || '';
-                const fileName = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] || `Document_${identifier || documentId}`;
+            const disposition = response.headers.get('content-disposition') || '';
+            const fileName = decodeURIComponent(disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] || `Document_${identifier || documentId}`);
+            const kind = blob && printing ? printableKind(response.headers.get('content-type') || blob.type || '', fileName) : null;
+            let printMessage: string | null = null;
+
+            if (blob && kind) {
+                setPreparing(true);
+
+                try {
+                    await printFile(blob, kind, fileName);
+                    printMessage = 'Sent to the print window. The print is recorded in the Audit Trail.';
+                } catch {
+                    printMessage = openForPrinting(blob)
+                        ? 'The document opened in a new tab. Print it from there.'
+                        : null;
+                } finally {
+                    setPreparing(false);
+                }
+            }
+
+            if (blob && !printMessage) {
                 const blobUrl = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = blobUrl;
-                link.download = decodeURIComponent(fileName);
+                link.download = fileName;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
@@ -133,14 +128,12 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
 
             onSuccess(Number(documentId) === 0
                 ? 'Export verified. Your list has been downloaded.'
-                : printed
-                    ? 'The print dialog is open. The print is recorded in the Audit Trail.'
-                    : printing
-                        ? 'Word files cannot be printed from the browser, so the file was downloaded for printing.'
-                        : 'Document exported successfully and logged in Audit Trail.');
+                : printMessage ?? (printing
+                    ? 'This file could not be opened for printing, so it was downloaded. Print it from your computer.'
+                    : 'Document exported successfully and logged in Audit Trail.'));
             onClose();
             setPin('');
-        } catch (err: any) {
+        } catch {
             setError('An unexpected error occurred during verification. Please try again.');
         } finally {
             setIsLoading(false);
@@ -162,7 +155,7 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                     <ModalSecondaryButton onClick={onClose} disabled={isLoading}>
                         Cancel
                     </ModalSecondaryButton>
-                    <ModalPrimaryButton isLoading={isLoading} loadingText="Verifying...">
+                    <ModalPrimaryButton isLoading={isLoading} loadingText={preparing ? 'Preparing print...' : 'Verifying...'}>
                         {printing ? <Printer className="h-4 w-4" /> : <Download className="h-4 w-4" />}
                         {printing ? 'Print Document' : 'Export Document'}
                     </ModalPrimaryButton>

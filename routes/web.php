@@ -153,6 +153,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('/documents/{id}', function ($id) {
             $doc = \App\Models\Document::findOrFail($id);
             $ref = $doc->reference_number;
+            // Finished documents (the Archived page) are official records: never deleted
+            if (in_array(strtolower((string) $doc->status), ['approved', 'completed', 'released', 'archived', \App\Models\Document::STATUS_VETOED], true)) {
+                return redirect()->back()->with('error', "Document {$ref} is finished and kept in the archive, so it cannot be deleted.");
+            }
             \App\Models\AuditTrail::create([
                 'user_id' => auth()->id(),
                 'user_role' => auth()->user()->role->role_name ?? 'Admin',

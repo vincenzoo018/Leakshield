@@ -450,6 +450,10 @@ class ArtaComplianceTest extends TestCase
         $this->assertSame('Original document printed after PIN verification',
             AuditTrail::where('document_id', $doc->document_id)->where('action', 'Printed')->sole()->description);
         $this->assertFalse(AuditTrail::where('document_id', $doc->document_id)->where('action', 'Exported')->exists());
+
+        // A finished document is an official record: not even the Admin deletes it
+        $this->actingAs($this->admin)->delete("/admin/documents/{$doc->document_id}")->assertSessionHas('error');
+        $this->assertNotNull(Document::find($doc->document_id));
     }
 
     public function test_the_arta_timeline_lists_every_document_near_its_deadline_or_overdue(): void

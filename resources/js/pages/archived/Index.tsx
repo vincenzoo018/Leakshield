@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
     Archive,
     Search,
@@ -19,7 +19,9 @@ import { BaseModal, ModalSection, ModalSecondaryButton } from '@/components/trac
 import { getArtaDaysLate } from '@/lib/arta';
 import TablePagination from '@/components/trackngo/TablePagination';
 import TabNavigation from '@/components/trackngo/TabNavigation';
-import TableActionButtons from '@/components/trackngo/TableActionButtons';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
+const ICON_BUTTON = 'p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer';
 
 export default function ArchivedDocumentsIndex() {
     const { props, url } = usePage();
@@ -477,59 +479,45 @@ export default function ArchivedDocumentsIndex() {
 
                                             {/* Actions */}
                                             <td className="px-4 py-3 text-right whitespace-nowrap">
-                                                <TableActionButtons
-                                                    onEdit={() => setPreviewDoc(doc)}
-                                                    editTitle="Edit Record"
-                                                    onDelete={() => {
-                                                        if (confirm(`Are you sure you want to delete archived document ${doc.reference_number}?`)) {
-                                                            router.delete(`/documents/${doc.document_id}`);
-                                                        }
-                                                    }}
-                                                    deleteTitle="Delete Record"
-                                                    extraActions={
-                                                        <>
-                                                            {doc.can_download && (
-                                                                <>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setFileAction({ doc, mode: 'download' })}
-                                                                        title={doc.signed_file_path ? 'Download the final signed copy' : 'Download'}
-                                                                        aria-label="Download"
-                                                                        className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
-                                                                    >
-                                                                        <Download className="h-[18px] w-[18px]" />
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setFileAction({ doc, mode: 'print' })}
-                                                                        title={doc.signed_file_path ? 'Print the final signed copy' : 'Print'}
-                                                                        aria-label="Print"
-                                                                        className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
-                                                                    >
-                                                                        <Printer className="h-[18px] w-[18px]" />
-                                                                    </button>
-                                                                </>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setPreviewDoc(doc)}
-                                                                title="Quick Overview"
-                                                                aria-label="Quick Overview"
-                                                                className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
-                                                            >
-                                                                <Eye className="h-[18px] w-[18px]" />
-                                                            </button>
-                                                            <Link
-                                                                href={showUrl}
-                                                                title="Full Details & Audit Trail"
-                                                                aria-label="View Full Details"
-                                                                className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
-                                                            >
-                                                                <ExternalLink className="h-[18px] w-[18px]" />
-                                                            </Link>
-                                                        </>
-                                                    }
-                                                />
+                                                {/* View: the quick overview (which opens the full document); Copy: download or print, PIN first */}
+                                                <div className="flex items-center justify-end gap-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewDoc(doc)}
+                                                        title="View"
+                                                        aria-label="View"
+                                                        className={ICON_BUTTON}
+                                                    >
+                                                        <Eye className="h-[18px] w-[18px]" />
+                                                    </button>
+                                                    {doc.can_download ? (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <button
+                                                                    type="button"
+                                                                    title={doc.signed_file_path ? 'Download or print the final signed copy' : 'Download or print'}
+                                                                    aria-label="Download or print"
+                                                                    className={ICON_BUTTON}
+                                                                >
+                                                                    <Printer className="h-[18px] w-[18px]" />
+                                                                </button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end" className="w-40">
+                                                                <DropdownMenuItem onSelect={() => setFileAction({ doc, mode: 'download' })} className="cursor-pointer">
+                                                                    <Download className="h-4 w-4" />
+                                                                    Download
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuItem onSelect={() => setFileAction({ doc, mode: 'print' })} className="cursor-pointer">
+                                                                    <Printer className="h-4 w-4" />
+                                                                    Print
+                                                                </DropdownMenuItem>
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    ) : (
+                                                        // Keeps the View buttons in one column
+                                                        <span className="inline-block w-[26px]" aria-hidden="true" />
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     );

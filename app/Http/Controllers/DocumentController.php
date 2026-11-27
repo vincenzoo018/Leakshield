@@ -463,9 +463,8 @@ class DocumentController extends Controller
         }
 
         $currentVersion = $document->currentVersionNumber();
-        // A paper copy from the Archived page: the browser prints PDFs and images; Word files are downloaded to print
+        // A paper copy from the Archived page: the browser lays the file out (PDF, image or Word) and prints it
         $printing = $request->input('purpose') === 'print';
-        $printable = in_array(strtolower(pathinfo($storedPath, PATHINFO_EXTENSION)), ['pdf', 'png', 'jpg', 'jpeg'], true);
         $what = match (true) {
             $revision !== null   => $signedCopy ? "Signed copy of Version {$revision->version_number}" : "Version {$revision->version_number} ({$revision->file_name})",
             $signedCopy          => 'Final signed copy',
@@ -476,11 +475,7 @@ class DocumentController extends Controller
         app(AuditTrailServiceInterface::class)->logDocumentAction(
             document: $document,
             action: $printing ? 'Printed' : 'Exported',
-            description: $what . match (true) {
-                $printing && $printable => ' printed after PIN verification',
-                $printing               => ' downloaded for printing after PIN verification',
-                default                 => ' downloaded after PIN verification',
-            },
+            description: $what . ($printing ? ' printed after PIN verification' : ' downloaded after PIN verification'),
             actor: $user,
             ipAddress: $request->ip()
         );
