@@ -142,36 +142,37 @@ class DocumentRevisionTest extends TestCase
         $doc = $this->fileDocument($this->engineer, $this->mayor);
         $this->approve($this->engineer, $doc); // the engineer signs
         $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/return", ['reason' => 'Wrong contact number'])->assertSessionHasNoErrors();
-        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->assertSame($this->clerk->id, $doc->refresh()->current_holder_id); // back to the uploader
 
-        $this->editDetails($this->engineer, $doc, ['title' => 'Another title'])
+        $this->editDetails($this->clerk, $doc, ['title' => 'Another title'])
             ->assertForbidden()
             ->assertJson(['message' => 'This version has been signed, so only the contact details can still be changed.']);
-        $this->editDetails($this->engineer, $doc, ['client' => ['contact_number' => '09998887777', 'email' => 'ana@example.test']])->assertOk();
+        $this->editDetails($this->clerk, $doc, ['client' => ['contact_number' => '09998887777', 'email' => 'ana@example.test']])->assertOk();
         $this->assertSame('09998887777', $doc->refresh()->client->contact_number);
 
         $doc->forceFill(['status' => 'completed'])->save();
-        $this->editDetails($this->engineer, $doc, ['client' => ['email' => 'other@example.test']])->assertForbidden();
+        $this->editDetails($this->clerk, $doc, ['client' => ['email' => 'other@example.test']])->assertForbidden();
     }
 
     public function test_a_new_version_never_overwrites_an_earlier_file_and_does_not_move_the_document(): void
     {
         $doc = $this->fileDocument($this->engineer, $this->mayor);
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
+        $this->post("/documents/{$doc->document_id}/return", ['reason' => 'Wrong lot number'])->assertSessionHasNoErrors();
         $before = $doc->refresh()->only(['status', 'current_holder_id', 'current_step_index', 'tracking_number']);
         $originalPath = $doc->attachment_path;
 
-        $this->uploadVersion($this->engineer, $doc, '%PDF-1.4 corrected', null)->assertStatus(422)->assertJsonValidationErrors('reason');
-        $this->actingAs($this->engineer)->postJson("/documents/{$doc->document_id}/revisions", ['reason' => 'No file attached'])
+        $this->uploadVersion($this->clerk, $doc, '%PDF-1.4 corrected', null)->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->actingAs($this->clerk)->postJson("/documents/{$doc->document_id}/revisions", ['reason' => 'No file attached'])
             ->assertStatus(422)->assertJsonValidationErrors('file');
-        $this->uploadVersion($this->engineer, $doc)->assertOk()->assertJson(['version_number' => 2]);
-        $this->uploadVersion($this->engineer, $doc, '%PDF-1.4 third', 'Added the missing page')->assertOk()->assertJson(['version_number' => 3]);
+        $this->uploadVersion($this->clerk, $doc)->assertOk()->assertJson(['version_number' => 2]);
+        $this->uploadVersion($this->clerk, $doc, '%PDF-1.4 third', 'Added the missing page')->assertOk()->assertJson(['version_number' => 3]);
 
         $doc->refresh();
         $versions = DocumentRevision::where('document_id', $doc->document_id)->orderBy('version_number')->get();
         $this->assertSame([1, 2, 3], $versions->pluck('version_number')->all());
         $this->assertSame(['Original submission', 'Corrected the lot number', 'Added the missing page'], $versions->pluck('revision_reason')->all());
-        $this->assertSame([$this->clerk->id, $this->engineer->id, $this->engineer->id], $versions->pluck('created_by')->all());
+        $this->assertSame([$this->clerk->id, $this->clerk->id, $this->clerk->id], $versions->pluck('created_by')->all());
 
         // Every version is its own file; the original is untouched
         $this->assertSame($originalPath, $versions[0]->file_path);
@@ -193,18 +194,23 @@ class DocumentRevisionTest extends TestCase
         $this->assertSame(3, $page->viewData('page')['props']['revisions']['current']);
     }
 
-    public function test_only_the_holder_with_a_permitted_role_can_upload_a_new_version(): void
+    public function test_only_the_uploader_can_upload_a_new_version_once_it_is_returned_to_them(): void
     {
         $doc = $this->fileDocument($this->engineer, $this->mayor); // with the engineer
+        $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
 
-        $this->uploadVersion($this->mayor, $doc)->assertForbidden(); // not holding it
+        // Holding it is not enough: only the uploader replaces the file, so nobody changes what someone else approved
+        $this->uploadVersion($this->engineer, $doc)->assertForbidden()
+            ->assertJson(['message' => 'Only Clerk Staff, who uploaded this document, can upload a new version. Return it to them if the file needs to be changed.']);
+        $this->uploadVersion($this->mayor, $doc)->assertForbidden();
         $this->uploadVersion($this->clerk, $doc)->assertForbidden(); // the clerk only for documents returned to them
         $this->uploadVersion($this->cart, $doc)->assertForbidden();
         $this->assertSame(1, DocumentRevision::where('document_id', $doc->document_id)->count());
 
-        // Returned to the clerk (the client brings a corrected file): now the clerk may
+        // Returned to the clerk who filed it (the client brings a corrected file): now the clerk may
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/return", ['reason' => 'Unsigned application form'])->assertSessionHasNoErrors();
         $this->assertSame($this->clerk->id, $doc->refresh()->current_holder_id);
+        $this->uploadVersion($this->engineer, $doc)->assertForbidden();
         $this->uploadVersion($this->clerk, $doc)->assertOk();
 
         $doc->forceFill(['status' => 'completed'])->save();
@@ -220,7 +226,8 @@ class DocumentRevisionTest extends TestCase
         $doc->forceFill(['signed_file_path' => 'documents/signed/v1.pdf', 'signed_copy_signatures' => 1])->save();
 
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
-        $this->uploadVersion($this->engineer, $doc)->assertOk()
+        $this->post("/documents/{$doc->document_id}/return", ['reason' => 'Wrong lot number'])->assertSessionHasNoErrors();
+        $this->uploadVersion($this->clerk, $doc)->assertOk()
             ->assertJson(['message' => 'Version 2 is now the current file. The signatories sign this version again as it reaches them.']);
 
         $doc->refresh();
@@ -231,17 +238,22 @@ class DocumentRevisionTest extends TestCase
         $this->assertSame($v1->revision_id, DigitalSignature::where('signed_by_user_id', $this->mayor->id)->sole()->revision_id);
         $this->assertTrue(Storage::disk('local')->exists('documents/signed/v1.pdf'));
 
-        // The engineer signs Version 2, and the route takes it back to the Mayor to sign it too
-        $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/approve-next")->assertSessionHasNoErrors();
+        // Still with the clerk until resent; then the Mayor re-checks and signs Version 2, then the engineer
+        $this->assertSame(['Returned', $this->clerk->id], [$doc->status, $doc->current_holder_id]);
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/resubmit", [
+            'files' => [UploadedFile::fake()->create('cover-letter.pdf', 10, 'application/pdf')],
+        ])->assertSessionHasNoErrors();
         $this->assertSame($this->mayor->id, $doc->refresh()->current_holder_id);
         $this->approve($this->mayor, $doc);
+        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->approve($this->engineer, $doc);
         $doc->refresh();
         $this->assertSame(['approved', $this->clerk->id], [$doc->status, $doc->current_holder_id]);
         $this->assertSame(2, DigitalSignature::where('revision_id', $v2->revision_id)->count());
 
         // The progress bar keeps one step per person: signing the new version again does not add steps
         $steps = collect(app(DocumentRoute::class)->steps($doc))->map(fn ($s) => "{$s['label']}:{$s['actor']}")->all();
-        $this->assertSame(['Submitted:Clerk Staff', 'Signed:Mayor Staff', 'Signed:Engineer Staff', 'Release:Clerk Staff'], $steps);
+        $this->assertSame(['Resent:Clerk Staff', 'Signed:Mayor Staff', 'Signed:Engineer Staff', 'Release:Clerk Staff'], $steps);
 
         // A copy stamped on Version 1 is refused; the copy of Version 2 is the final one
         $copy = fn (int $version) => $this->actingAs($this->clerk)->postJson("/documents/{$doc->document_id}/signed-copy", [
@@ -253,31 +265,32 @@ class DocumentRevisionTest extends TestCase
         $this->assertSame('completed', $doc->refresh()->status);
     }
 
-    public function test_a_returned_document_is_corrected_with_a_new_version_and_its_holder_signs_it(): void
+    public function test_a_returned_document_is_corrected_by_its_uploader_and_every_signer_signs_the_new_version(): void
     {
         $doc = $this->fileDocument($this->mayor, $this->engineer);
         $this->approve($this->mayor, $doc);
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
         $this->post("/documents/{$doc->document_id}/return", ['reason' => 'Wrong lot number'])->assertSessionHasNoErrors();
-        $this->assertSame($this->mayor->id, $doc->refresh()->current_holder_id);
+        $this->assertSame($this->clerk->id, $doc->refresh()->current_holder_id); // the uploader, not the Mayor
 
-        $correction = fn (array $data) => $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/resubmit", $data + [
+        $correction = fn (array $data) => $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/resubmit", $data + [
             'mode' => 'version', 'main_file' => UploadedFile::fake()->createWithContent('permit-fixed.pdf', '%PDF-1.4 fixed'),
         ]);
         $correction([])->assertSessionHasErrors('note');
         $correction(['note' => 'Corrected the lot number'])->assertSessionHasNoErrors();
 
+        // The Mayor approved Version 1, so the Mayor re-checks the corrected version first
         $doc->refresh();
-        $this->assertSame(['Sent', $this->engineer->id, 'v2.0'], [$doc->status, $doc->current_holder_id, $doc->version]);
+        $this->assertSame(['Sent', $this->mayor->id, 'v2.0'], [$doc->status, $doc->current_holder_id, $doc->version]);
         $v2 = DocumentRevision::where('document_id', $doc->document_id)->where('version_number', 2)->sole();
         $this->assertSame($v2->file_path, $doc->attachment_path);
-        // The Mayor signed Version 1, so sending the corrected version on signs it
-        $mayorSignature = DigitalSignature::where('signed_by_user_id', $this->mayor->id)->latest('signature_id')->first();
-        $this->assertSame($v2->revision_id, $mayorSignature->revision_id);
-        $this->assertStringContainsString('as Version 2', $doc->routingSlips()->where('action', 'resubmit')->sole()->instruction);
+        $this->assertSame(0, $doc->signatories()->whereNotNull('signed_at')->count());
+        $this->assertStringContainsString('resent for re-check as Version 2', $doc->routingSlips()->where('action', 'resubmit')->sole()->instruction);
 
-        // Nobody has to go back to the Mayor: the engineer's approval is the last one
+        $this->approve($this->mayor, $doc);
+        $this->assertSame($v2->revision_id, DigitalSignature::where('signed_by_user_id', $this->mayor->id)->latest('signature_id')->first()->revision_id);
         $this->approve($this->engineer, $doc);
         $this->assertSame('approved', $doc->refresh()->status);
+        $this->assertSame(2, DigitalSignature::where('revision_id', $v2->revision_id)->count());
     }
 }

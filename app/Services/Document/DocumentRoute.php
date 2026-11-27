@@ -20,9 +20,11 @@ use Illuminate\Support\Collection;
  *   external: Submitted → one step per person → Release (by the Receiving Clerk)
  *   internal: Submitted (registered automatically) → one step per person → Completion (back to the sender)
  *             (documents the Receiving Clerk registered by hand, before that, keep their "Registered" step)
- * Returns and corrections do not add steps: the step that is waiting shows what is happening right now
- * (Forwarded · awaiting receipt, Under review, Returned to … for correction, Corrected · back for review, …) and
- * every step shows how many times that person returned the document. The public tracking page shows the same steps.
+ * Returns and corrections do not add steps. A return always goes back to the uploader: their first step turns into
+ * "Correction" (current, "Returned by …"), and everyone who had approved it shows "Re-check" until they approve the
+ * correction; once resent, the first step reads "Resent". The step that is waiting shows what is happening right
+ * now (Forwarded · awaiting receipt, Under review, Corrected · resent for re-check, …) and every step shows how many
+ * times that person returned the document. The public tracking page shows the same steps.
  */
 class DocumentRoute
 {
@@ -100,7 +102,23 @@ class DocumentRoute
             ->all();
         $veto = $document->mayoralActions->firstWhere('action', MayoralAction::VETOED);
 
-        $steps = [$this->step('Submitted', $document->submitter?->name ?? $document->sender ?? 'Sender', self::DONE, $document->date_filed ?? $document->created_at, $office($document->submitter))];
+        // The uploader's step: back with them while returned for correction ("Correction"), "Resent" once corrected
+        $returned = $status === 'returned' && !$closed;
+        $lastReturn = $slips->where('action', 'return')->last();
+        $lastResend = $slips->where('action', 'resubmit')->last();
+        $first = $this->step('Submitted', $document->submitter?->name ?? $document->sender ?? 'Sender', self::DONE, $document->date_filed ?? $document->created_at, $office($document->submitter));
+        if ($returned) {
+            // Someone standing in for an uploader who is no longer active holds it under their own name
+            $correctedBy = $document->held_for_user_id ? $document->submitter : ($document->currentHolder ?? $document->submitter);
+            $returnedBy = $lastReturn ? ($lastReturn->actingFor ?? $lastReturn->fromUser) : null;
+            $first = $this->step('Correction', $correctedBy?->name ?? $first['actor'], self::CURRENT, null, $office($correctedBy));
+            $first['detail'] = $returnedBy && (int) $returnedBy->id !== (int) $correctedBy?->id ? "Returned by {$returnedBy->name}" : 'Returned for correction';
+            $first['tone'] = self::TONE_DANGER;
+        } elseif ($lastResend) {
+            $first['label'] = 'Resent';
+            $first['at'] = $lastResend->created_at?->toIso8601String();
+        }
+        $steps = [$first];
 
         // Only internal documents registered by hand by the clerk (before registration became automatic) show it
         $registerSlip = $document->is_internal ? $slips->firstWhere('action', 'register') : null;
@@ -125,6 +143,8 @@ class DocumentRoute
                 $stop->approved_at !== null => $this->step($stop->signs ? 'Signed' : 'Approved', $user?->name ?? 'Unassigned', self::DONE, $stop->approved_at, $office($user)),
                 $isVetoStop                 => $this->step('Vetoed', $user?->name ?? 'Mayor', self::DONE, $veto->action_date, $office($user)),
                 $stopped || $closed         => $this->step('Skipped', $user?->name ?? 'Unassigned', self::SKIPPED, null, $office($user)),
+                // Approved before the return: they check the correction again
+                $stop->isRecheck()          => $this->step('Re-check', $user?->name ?? 'Unassigned', self::PENDING, null, $office($user)),
                 default                     => $this->step($stop->signs ? 'Signature' : 'Approval', $user?->name ?? 'Unassigned', self::PENDING, null, $office($user)),
             };
             if ($isVetoStop) {
@@ -154,8 +174,14 @@ class DocumentRoute
             $steps[array_key_last($steps)]['returns'] = $clerkReturns;
         }
 
-        // The first step still to do is the current one; it shows what is happening now
-        if (!$closed) {
+        // Returned: the uploader's step is the current one (set above)
+        if ($returned && $document->held_for_user_id && $document->currentHolder) {
+            $designation = $this->oic->activeFor($document->held_for_user_id);
+            $steps[0]['acting'] = 'With ' . $document->currentHolder->name . ($designation ? ", {$designation->reference()}" : ' (Officer-in-Charge)');
+        }
+
+        // Otherwise the first step still to do is the current one; it shows what is happening now
+        if (!$closed && !$returned) {
             foreach ($steps as $i => $step) {
                 if ($step['status'] === self::PENDING) {
                     $steps[$i]['status'] = self::CURRENT;
@@ -188,7 +214,9 @@ class DocumentRoute
 
             $status === 'approved'                       => ['Approved · ready for release', self::TONE_SUCCESS],
             $lastSlip?->action === 'resubmit' && in_array($status, ['sent', 'submitted', 'pending'], true)
-                                                         => ['Corrected · back for review', self::TONE_WARNING],
+                                                         => ['Corrected · resent for re-check', self::TONE_WARNING],
+            $step['label'] === 'Re-check' && in_array($status, ['accepted', 'ongoing', 'received', 'in_review', 'reviewed'], true)
+                                                         => ['Checking the correction', self::TONE_WARNING],
             in_array($status, ['accepted', 'ongoing', 'received', 'in_review', 'reviewed'], true)
                                                          => ['Under review', self::TONE_NORMAL],
             default                                      => ['Forwarded · awaiting receipt', self::TONE_NORMAL],

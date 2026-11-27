@@ -164,7 +164,7 @@ export default function MayorDocumentShow(props: DocumentPageProps) {
                 actionsTitle="Review Actions"
                 actions={renderActions()}
                 onEndorse={handleEndorse}
-                onReturn={(reason) => page.postReturn(reason, 'Document returned to the person who forwarded it to you.')}
+                onReturn={(reason) => page.postReturn(reason)}
                 onConfirm={handleConfirmAction}
             />
         </TrackngoLayout>

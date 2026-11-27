@@ -432,7 +432,7 @@ class InternalRoutingAndSignatureTest extends TestCase
         ])->assertSessionHasErrors('signatories');
     }
 
-    public function test_return_goes_one_step_back_and_lets_that_person_act_again(): void
+    public function test_return_goes_to_the_uploader_not_the_person_who_forwarded_it(): void
     {
         $doc = $this->fileDocument($this->sender);
         $id = $doc->document_id;
@@ -440,17 +440,20 @@ class InternalRoutingAndSignatureTest extends TestCase
         $this->post("/documents/{$id}/endorse", ['destination_type' => 'user', 'destination_id' => $this->mayor->id])->assertSessionHasNoErrors();
         $this->actingAs($this->mayor)->post("/documents/{$id}/accept")->assertSessionHasNoErrors();
 
-        // Mayor returns it: back to the recipient who forwarded it, not the original sender
+        // Mayor returns it: back to the sender who uploaded it, not the recipient who forwarded it
         $this->post("/documents/{$id}/return", ['reason' => 'Missing budget annex'])->assertSessionHasNoErrors();
-        $this->assertSame($this->recipient->id, $doc->refresh()->current_holder_id);
-        $this->assertSame('Returned', $doc->status);
-
-        // The recipient holds it again and may return it further back, to the sender
-        $this->actingAs($this->recipient)->post("/documents/{$id}/return", ['reason' => 'Please attach the annex'])->assertSessionHasNoErrors();
         $this->assertSame($this->sender->id, $doc->refresh()->current_holder_id);
+        $this->assertSame('Returned', $doc->status);
+        $this->assertSame($this->sender->id, $doc->routingSlips()->where('action', 'return')->sole()->to_user_id);
 
-        // The sender is where it started, so there is no one further back
+        // It is already back where it started
         $this->actingAs($this->sender)->post("/documents/{$id}/return", ['reason' => 'x'])->assertSessionHasErrors('reason');
+
+        // This older fixed-flow document has no route to walk again: the correction goes back to the Mayor
+        $this->actingAs($this->sender)->post("/documents/{$id}/resubmit", [
+            'files' => [UploadedFile::fake()->create('annex.pdf', 10, 'application/pdf')],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([$this->mayor->id, 'Sent'], [$doc->refresh()->current_holder_id, $doc->status]);
     }
 
     public function test_staff_always_file_from_their_own_office(): void

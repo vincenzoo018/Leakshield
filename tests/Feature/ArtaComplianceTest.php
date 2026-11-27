@@ -381,12 +381,17 @@ class ArtaComplianceTest extends TestCase
         $doc = $this->fileExternal([$this->stop($this->engineer), $this->stop($this->mayor)]);
         $this->approve($this->engineer, $doc);
 
+        // Back to the clerk who uploaded it, counted on the Mayor's step
         $this->actingAs($this->budget)->post("/documents/{$doc->document_id}/return", ['reason' => 'Unsigned plan'])->assertSessionHasNoErrors();
-        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->assertSame([$this->clerk->id, null], [$doc->refresh()->current_holder_id, $doc->held_for_user_id]);
+        $this->assertSame([0, 0, 1, 0], array_column(app(DocumentRoute::class)->steps($doc), 'returns'));
 
-        $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/resubmit", [
+        // The engineer re-checks the correction, then it reaches the Mayor's place: the Acting Mayor again
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/resubmit", [
             'files' => [UploadedFile::fake()->create('plan.pdf', 10, 'application/pdf')],
         ])->assertSessionHasNoErrors();
+        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->approve($this->engineer, $doc);
         $this->assertSame([$this->budget->id, $this->mayor->id], [$doc->refresh()->current_holder_id, $doc->held_for_user_id]);
     }
 

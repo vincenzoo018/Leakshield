@@ -69,7 +69,8 @@ class DocumentListController extends Controller
     private function renderList(string $view, Collection $documents): Response
     {
         return Inertia::render($view, [
-            'dbDocuments'     => $documents,
+            // Returned / Resent markers next to the status
+            'dbDocuments'     => $this->lists->withReturnInfo($documents),
             'dbDepartments'   => $this->activeDepartments(),
             'dbDocumentTypes' => $this->activeDocumentTypes(),
             'dbUsers'         => User::leftJoin('roles', 'users.role_id', '=', 'roles.role_id')

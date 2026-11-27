@@ -3,11 +3,13 @@
 namespace App\Services\Document;
 
 use App\Models\Document;
+use App\Models\RoutingSlip;
 use App\Models\User;
 use App\Services\Calendar\WorkingDayCalendar;
 use App\Services\Cart\ArtaClock;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -91,6 +93,47 @@ class DocumentListQuery
             $user,
             ownDepartment: true,
         );
+    }
+
+    /**
+     * What the list shows next to the status: how many times each document was returned, who returned it while it
+     * is back with its uploader (returned_by), and whether the uploader's correction is what reached the current
+     * holder (resent: until that person passes it on).
+     */
+    public function withReturnInfo(Collection $documents): Collection
+    {
+        $ids = $documents->modelKeys();
+        if ($ids === []) {
+            return $documents;
+        }
+
+        $slips = RoutingSlip::with(['fromUser', 'actingFor'])
+            ->whereIn('document_id', $ids)
+            ->whereIn('action', ['return', 'resubmit'])
+            ->orderBy('slip_id')
+            ->get()
+            ->groupBy('document_id');
+        $lastMove = RoutingSlip::whereIn('document_id', $ids)
+            ->whereNotIn('action', DocumentWorkflowService::SYSTEM_SLIP_ACTIONS)
+            ->groupBy('document_id')
+            ->selectRaw('document_id, MAX(slip_id) AS last_slip_id')
+            ->pluck('last_slip_id', 'document_id');
+
+        foreach ($documents as $document) {
+            $own = $slips->get($document->document_id, collect());
+            $returns = $own->where('action', 'return');
+            $lastReturn = $returns->last();
+            $returner = $lastReturn ? ($lastReturn->actingFor ?? $lastReturn->fromUser) : null;
+            $resend = $own->where('action', 'resubmit')->last();
+
+            $document->setAttribute('return_count', $returns->count());
+            $document->setAttribute('returned_by', strtolower((string) $document->status) === 'returned' && $returner
+                && (int) $returner->id !== (int) $document->current_holder_id ? $returner->name : null);
+            $document->setAttribute('resent', $resend !== null && !$document->isClosed()
+                && (int) $resend->slip_id === (int) ($lastMove[$document->document_id] ?? 0));
+        }
+
+        return $documents;
     }
 
     /**

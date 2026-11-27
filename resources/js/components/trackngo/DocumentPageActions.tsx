@@ -17,11 +17,11 @@ export function ReturnButton({ page }: { page: DocumentPage }) {
 }
 
 /**
- * A returned document: its holder uploads the correction (and, on the fixed-flow documents, may re-route it);
- * anyone else sees who has it.
+ * A returned document is always with its uploader: they upload the correction (and, on the fixed-flow documents,
+ * may re-route it); anyone else sees who has it.
  */
 export function ReturnedActions({ page, isHolder, rerouteLabel }: { page: DocumentPage; isHolder: boolean; rerouteLabel?: string }) {
-    const { doc, users, auth } = page;
+    const { doc, users } = page;
 
     if (!isHolder) {
         return (
@@ -44,8 +44,6 @@ export function ReturnedActions({ page, isHolder, rerouteLabel }: { page: Docume
                     {rerouteLabel}
                 </button>
             )}
-            {/* Returned to you: pass it further back unless you are where it started */}
-            {String(doc.submitted_by) !== String(auth?.user?.id) && <ReturnButton page={page} />}
         </>
     );
 }
@@ -201,6 +199,7 @@ export function DocumentPageView({ page, role, backUrl, actionsTitle, actions, o
                 onClose={() => page.setReturnModalOpen(false)}
                 onConfirm={onReturn}
                 identifier={doc.reference_number}
+                returnTo={doc.return_to}
             />
 
             <ConfirmActionModal

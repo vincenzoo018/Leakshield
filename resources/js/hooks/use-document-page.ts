@@ -112,8 +112,11 @@ export function useDocumentPage({ dbDocument, dbAuditTrail, dbComments, dbDepart
         });
     };
 
-    /** Send the document back with the reason logged; message is shown in the success modal. */
-    const postReturn = (reason: string, message: string) => {
+    /** Send the document back to its uploader with the reason logged; the success modal says who has it now. */
+    const postReturn = (reason: string) => {
+        const message = doc.return_to?.is_you
+            ? 'The document stays with you for correction.'
+            : `Document returned to ${doc.return_to?.name ?? 'the uploader'} for correction.`;
         setIsActionLoading(true);
         router.post(`/documents/${doc.document_id}/return`, {
             reason

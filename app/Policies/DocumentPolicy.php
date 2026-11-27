@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Oic\OicService;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -51,6 +52,11 @@ class DocumentPolicy
         return Response::allow();
     }
 
+    /**
+     * Only the uploader changes the main file, so nobody further along the route replaces a file someone has
+     * already approved or signed: before anyone receives it, or once it is returned to them (every return goes
+     * back to the uploader, or whoever stands in for them). Everyone else returns it instead.
+     */
     public function createRevision(User $user, Document $document): Response
     {
         if (!$user->hasDocumentPermission('documents.create_revision')) {
@@ -66,16 +72,32 @@ class DocumentPolicy
             return Response::deny('This document is confidential. Only its sender and recipients can change it.');
         }
 
-        $returnedToThem = strtolower((string) $document->status) === 'returned' && $document->isHeldBy($user);
+        if (strtolower((string) $document->status) === 'returned' && $document->isHeldBy($user)) {
+            return Response::allow();
+        }
+        if (!$this->isUploader($user, $document)) {
+            $uploader = $document->submitter?->name ?? 'the person who uploaded it';
+
+            return Response::deny("Only {$uploader}, who uploaded this document, can upload a new version. Return it to them if the file needs to be changed.");
+        }
         if (in_array($user->role?->role_name, config('document_permissions.revision_only_when_returned', []), true)) {
-            return $returnedToThem
-                ? Response::allow()
-                : Response::deny('The Receiving Clerk can upload a new version only of a document returned to them.');
+            return Response::deny('The Receiving Clerk can upload a new version only of a document returned to them.');
         }
 
-        return $this->handles($user, $document)
+        return $document->awaitingFirstReceipt()
             ? Response::allow()
-            : Response::deny('Only the person who currently holds this document can upload a new version.');
+            : Response::deny('This document is already being processed. A new version can be uploaded only when it is returned to you.');
+    }
+
+    /** The uploader themselves, or the Officer-in-Charge holding it in their place */
+    private function isUploader(User $user, Document $document): bool
+    {
+        if (!$document->submitted_by) {
+            return false;
+        }
+
+        return (int) $document->submitted_by === (int) $user->id
+            || (int) app(OicService::class)->actingFor($document, $user)?->id === (int) $document->submitted_by;
     }
 
     /** Version history and earlier files: whoever may open the document's contents */

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArtaBadge } from '@/components/trackngo/ArtaBadge';
 import { BaseModal } from '@/components/trackngo/BaseModal';
 import { ExportPasswordModal } from '@/components/trackngo/ExportPasswordModal';
-import { SeverityPill } from '@/components/trackngo/SeverityPill';
+import { ReturnMarker, SeverityPill } from '@/components/trackngo/SeverityPill';
 import { StepDots } from '@/components/trackngo/StepProgress';
 import TablePagination from '@/components/trackngo/TablePagination';
 import { getArtaDaysLeft } from '@/lib/arta';
@@ -479,7 +479,8 @@ export function DocumentListView({
                                             </td>
                                             <td className="px-4 py-3">
                                                 <SeverityPill status={doc.status} />
-                                                {mine && <span className="mt-1 block whitespace-nowrap text-[11px] font-medium text-[#0066cc]">Needs your action</span>}
+                                                <ReturnMarker doc={doc} />
+                                                {mine &&<span className="mt-1 block whitespace-nowrap text-[11px] font-medium text-[#0066cc]">Needs your action</span>}
                                                 {rowNote?.(doc)}
                                             </td>
                                             <td className="px-4 py-3">

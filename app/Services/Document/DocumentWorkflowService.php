@@ -339,7 +339,8 @@ class DocumentWorkflowService
         $delivery = $this->deliveryTo($nextUser, $document->current_holder_department_id);
         $holder = $delivery['holder'];
         $nextDeptId = $delivery['columns']['current_holder_department_id'];
-        $task = $next->signs ? 'signature' : 'approval';
+        // They approved it before it was returned: they check the correction
+        $task = $next->isRecheck() ? 're-check' : ($next->signs ? 'signature' : 'approval');
 
         RoutingSlip::create([
             'document_id'          => $document->document_id,
@@ -551,96 +552,141 @@ class DocumentWorkflowService
     }
 
     /**
-     * One step back: whoever passed the document to the actor (forward / endorse / correction). A clerk's
-     * registration (internal documents filed before registration became automatic) is skipped, so those go back to the sender.
-     */
-    /**
      * Slips that move a document without anyone passing it on: an OIC hand-over (and, on older documents, the
      * automatic "deemed" approval that was removed in Nov 2026)
      */
     public const SYSTEM_SLIP_ACTIONS = ['oic', 'deemed_approved'];
 
-    public function previousHolderId(Document $document, User $actor): ?int
+    /**
+     * Whoever uploaded (filed) the document: a return always goes back to them, since only they may attach the
+     * missing file or upload a corrected version. When that account is no longer active, someone stands in:
+     * another Receiving Clerk for a document the clerk filed, otherwise the head of the uploader's office.
+     */
+    public function uploaderFor(Document $document): ?User
     {
-        // An Officer-in-Charge returns it to whoever passed it to the official they act for
-        $recipients = array_filter([$actor->id, $this->oic->actingFor($document, $actor)?->id]);
-        $inbound = RoutingSlip::where('document_id', $document->document_id)
-            ->whereIn('to_user_id', $recipients)
-            ->whereNotIn('action', ['return', 'veto', ...self::SYSTEM_SLIP_ACTIONS])
-            ->orderByDesc('slip_id')
-            ->first();
+        $uploader = $document->submitted_by ? User::with('role')->find($document->submitted_by) : null;
+        if (!$uploader || $uploader->is_active) {
+            return $uploader;
+        }
+        if ($uploader->hasRole('Receiving Clerk')) {
+            $clerk = User::with('role')->where('is_active', true)
+                ->whereHas('role', fn ($q) => $q->where('role_name', 'Receiving Clerk'))->first();
+            if ($clerk) {
+                return $clerk;
+            }
+        }
 
-        // A slip sent by an OIC came from the official's place on the route
-        $previous = $inbound && $inbound->action !== 'register'
-            ? ($inbound->acting_for_user_id ?? $inbound->from_user_id)
-            : $document->submitted_by;
-
-        return $previous ? (int) $previous : null;
+        return $uploader->department_id ? $this->resolveOfficeHead((int) $uploader->department_id) : null;
     }
 
+    /**
+     * A document is returned to its uploader from wherever it is, never one stop back: only the uploader may
+     * attach the missing file or upload a corrected version. On a route, the approvals given so far are cleared
+     * (kept as previously_approved_at) so everyone who approved it checks the correction again, in route order;
+     * a signer signs again only if the main file changes. When the uploader holds it themselves (the Receiving
+     * Clerk at release), it stays with them for correction.
+     */
     public function returnDocument(Document $document, string $reason, User $actor, ?string $ip = null): Document
     {
-        $actingFor = $this->oic->actingFor($document, $actor);
-        $targetHolderId = $this->previousHolderId($document, $actor) ?? $document->current_holder_id;
-        if ((int) $targetHolderId === (int) $actor->id || ($actingFor && (int) $targetHolderId === (int) $actingFor->id)) {
-            throw ValidationException::withMessages(['reason' => 'This document started with you, so there is no one to return it to.']);
+        if (strtolower((string) $document->status) === 'returned') {
+            throw ValidationException::withMessages(['reason' => 'This document is already returned for correction.']);
         }
-        $official = $targetHolderId ? User::find($targetHolderId) : null;
-        // The returning office, captured before the holder changes (used to route the correction back)
+        $uploader = $this->uploaderFor($document);
+        if (!$uploader) {
+            throw ValidationException::withMessages(['reason' => 'The person who uploaded this document could not be found, so it cannot be returned.']);
+        }
+        $actingFor = $this->oic->actingFor($document, $actor);
+        $selfReturn = in_array((int) $uploader->id, [(int) $actor->id, (int) $actingFor?->id], true);
+        // The returning office, captured before the holder changes
         $fromDeptId = $document->current_holder_department_id ?? $actor->department_id;
-        // Returned to someone who is away: their Officer-in-Charge receives it
-        $delivery = $this->deliveryTo($official, $official?->department_id ?? $document->department_id);
-        $targetHolder = $delivery['holder'];
-        $targetHolderId = $targetHolder?->id ?? $targetHolderId;
+        // An uploader who is away: their Officer-in-Charge receives it
+        $delivery = $selfReturn
+            ? ['holder' => $actor, 'columns' => ['current_holder_id' => $actor->id, 'current_holder_department_id' => $fromDeptId, 'held_for_user_id' => $document->held_for_user_id], 'note' => '']
+            : $this->deliveryTo($uploader, $uploader->department_id ?? $document->department_id);
+        $targetHolder = $delivery['holder'] ?? $uploader;
         $targetDeptId = $delivery['columns']['current_holder_department_id'];
 
-        $document->update([
-            'status'        => 'Returned',
-            'return_reason' => $reason,
-        ] + $delivery['columns']);
+        $returnSlip = DB::transaction(function () use ($document, $reason, $actor, $ip, $uploader, $actingFor, $selfReturn, $fromDeptId, $delivery, $targetHolder, $targetDeptId) {
+            $rechecks = 0;
+            if ($document->route_based) {
+                // SET reads the row as it was, so the earlier approval moves into previously_approved_at
+                $rechecks = $document->routeStops()->whereNotNull('approved_at')->update([
+                    'previously_approved_at' => DB::raw('approved_at'),
+                    'approved_at'            => null,
+                ]);
+            }
 
-        $returnSlip = RoutingSlip::create([
-            'document_id'          => $document->document_id,
-            'tracking_number'      => $document->tracking_number ?: ('RS-RET-' . $document->reference_number),
-            'from_user_id'         => $actor->id,
-            'from_department_id'   => $fromDeptId,
-            'to_user_id'           => $targetHolderId,
-            'target_department_id' => $targetDeptId,
-            'sender_name'          => $actor->name,
-            'action'               => 'return',
-            'instruction'          => "Returned: {$reason}" . $delivery['note'],
-            'status'               => 'returned',
-            'date_received'        => now(),
-            'acting_for_user_id'   => $actingFor?->id,
-        ]);
+            $document->update([
+                'status'        => 'Returned',
+                'return_reason' => $reason,
+            ] + $delivery['columns']);
 
-        $this->auditTrailService->logDocumentAction(
-            document: $document,
-            action: 'Return',
-            description: 'Document returned for revision' . ($targetHolder ? " to {$targetHolder->name}" : '')
-                . ($delivery['columns']['held_for_user_id'] ? " (Officer-in-Charge for {$official->name})" : '') . ". Reason: {$reason}",
-            actor: $actor,
-            ipAddress: $ip
-        );
+            $slip = RoutingSlip::create([
+                'document_id'          => $document->document_id,
+                'tracking_number'      => $document->tracking_number ?: ('RS-RET-' . $document->reference_number),
+                'from_user_id'         => $actor->id,
+                'from_department_id'   => $fromDeptId,
+                'to_user_id'           => $targetHolder->id,
+                'target_department_id' => $targetDeptId,
+                'sender_name'          => $actor->name,
+                'action'               => 'return',
+                'instruction'          => "Returned to the uploader for correction: {$reason}" . $delivery['note'],
+                'status'               => 'returned',
+                'date_received'        => now(),
+                'acting_for_user_id'   => $actingFor?->id,
+            ]);
 
-        \App\Services\NotificationService::triggerDocumentReceiptNotification(
-            document: $document,
-            targetUserId: $targetHolderId,
-            targetDeptId: $targetDeptId,
-            targetRole: $targetHolder?->role?->role_name,
-            sender: $actor
-        );
+            $this->auditTrailService->logDocumentAction(
+                document: $document,
+                action: 'Return',
+                description: ($selfReturn ? "Document kept for correction by {$targetHolder->name}" : "Document returned for correction to {$targetHolder->name}")
+                    . ($delivery['columns']['held_for_user_id'] && (int) $targetHolder->id !== (int) $uploader->id ? " (Officer-in-Charge for {$uploader->name})" : '')
+                    . ', who uploaded it.'
+                    . ($rechecks ? " The {$rechecks} approval(s) given so far are checked again after the correction." : '')
+                    . " Reason: {$reason}",
+                actor: $actor,
+                ipAddress: $ip
+            );
 
-        $this->emailNotifier->documentReturned($document, $targetHolder, $actor, (int) $returnSlip->slip_id);
+            return $slip;
+        });
+
+        if (!$selfReturn) {
+            \App\Services\NotificationService::triggerDocumentReceiptNotification(
+                document: $document,
+                targetUserId: $targetHolder->id,
+                targetDeptId: $targetDeptId,
+                targetRole: $targetHolder->role?->role_name,
+                sender: $actor
+            );
+            $this->emailNotifier->documentReturned($document, $targetHolder, $actor, (int) $returnSlip->slip_id);
+        }
 
         return $document;
     }
 
     /**
-     * A returned document is corrected by its holder and goes back to whoever returned it, at the step where
-     * they accept it again. The correction is either supporting files, kept as attachments next to the main
-     * file, or a corrected main file ($mainFile), stored as a new version while the earlier versions are kept.
-     * A signatory whose signature was on the earlier version signs the new one as they send it back.
+     * The uploader's own stops at the head of what is left of the route: sending the file on is their approval,
+     * and their signature is stamped when their stop signs and the current version does not carry it yet.
+     */
+    public function approveOwnLeadingStops(Document $document, User $actingAs, User $actor, ?string $ip = null): void
+    {
+        $route = app(DocumentRoute::class);
+        while (($stop = $route->nextStop($document)) && (int) $stop->user_id === (int) $actingAs->id) {
+            if ($stop->signs) {
+                $this->signatureService->stampIfDue($document, $actor, $ip);
+            }
+            $stop->update(['approved_at' => now()]);
+        }
+    }
+
+    /**
+     * The uploader corrects a returned document: supporting files kept next to the main file, or a corrected main
+     * file ($mainFile) stored as a new version while the earlier versions are kept.
+     *
+     * Route-based documents then go through their route again from the first person still to approve: everyone
+     * who approved before checks the correction (a "Re-check" step), then whoever returned it, then the rest.
+     * Documents on the older fixed flow have no route to walk again, so they go straight back to whoever returned it.
      *
      * @param  \Illuminate\Http\UploadedFile[]  $files
      */
@@ -653,55 +699,43 @@ class DocumentWorkflowService
             throw ValidationException::withMessages(['files' => 'Attach the corrected file or at least one supporting file.']);
         }
 
-        // Back to whoever returned it; an Officer-in-Charge returned it from the official's place, so it goes back to
-        // that place (the OIC again while the designation lasts, otherwise the official)
-        $returnSlip = RoutingSlip::where('document_id', $document->document_id)
-            ->where('action', 'return')
-            ->orderByDesc('slip_id')
-            ->first();
-        $returnerId = $returnSlip
-            ? ($returnSlip->acting_for_user_id ?? $returnSlip->from_user_id)
-            : AuditTrail::where('document_id', $document->document_id)
-                ->where('action', 'Return')
-                ->orderByDesc('audit_id')
-                ->value('user_id');
-        $official = $returnerId ? User::with('role')->find($returnerId) : null;
-
-        if (!$official) {
-            throw ValidationException::withMessages(['files' => 'The office that returned this document could not be determined.']);
-        }
-        $delivery = $this->deliveryTo($official, $official->department_id);
-        $returner = $delivery['holder'];
         $actingFor = $this->oic->actingFor($document, $actor);
         $actingAs = $actingFor ?? $actor;
-
         $note = $note !== null && trim($note) !== '' ? trim($note) : null;
-        $returnedAt = (int) $document->current_step_index;
-        // Back to the returner's acceptance point: Mayor stage (4 → accept 5), internal registered (≤2), external submitted (1)
-        $stepIndex = $returnedAt >= 4 ? 4 : ($document->is_internal ? min(max($returnedAt, 1), 2) : 1);
+        $reason = $note ?? 'Correction for: ' . ($document->return_reason ?: 'returned document');
         $version = preg_match('/^v?(\d+)\.(\d+)$/', (string) ($document->version ?: 'v1.0'), $m)
             ? 'v' . $m[1] . '.' . ((int) $m[2] + 1)
             : 'v1.1';
 
+        // Older fixed-flow documents: back to whoever returned it (from the official's place when an OIC returned it)
+        $returner = null;
+        if (!$document->route_based) {
+            $returnSlip = RoutingSlip::where('document_id', $document->document_id)->where('action', 'return')->orderByDesc('slip_id')->first();
+            $returnerId = $returnSlip
+                ? ($returnSlip->acting_for_user_id ?? $returnSlip->from_user_id)
+                : AuditTrail::where('document_id', $document->document_id)->where('action', 'Return')->orderByDesc('audit_id')->value('user_id');
+            $returner = $returnerId ? User::with('role')->find($returnerId) : null;
+            if (!$returner) {
+                throw ValidationException::withMessages(['files' => 'The office that returned this document could not be determined.']);
+            }
+        }
+
         $storedPaths = [];
 
         try {
-            DB::transaction(function () use ($document, $files, $note, $actor, $ip, $returner, $stepIndex, $version, $mainFile, $ocrText, $delivery, $actingFor, $actingAs, &$storedPaths) {
+            $delivery = DB::transaction(function () use ($document, $files, $note, $reason, $actor, $ip, $version, $mainFile, $ocrText, $actingFor, $actingAs, $returner, &$storedPaths) {
                 $fileNames = [];
                 $revision = null;
                 if ($mainFile) {
                     $signedEarlierVersion = $document->signatories()->where('user_id', $actingAs->id)->whereNotNull('signed_at')->exists();
-                    $revision = $this->revisionService->create(
-                        $document, $mainFile, $note ?? 'Correction for: ' . ($document->return_reason ?: 'returned document'), $actor, $ip, $ocrText
-                    );
+                    $revision = $this->revisionService->create($document, $mainFile, $reason, $actor, $ip, $ocrText);
                     $storedPaths[] = $revision->file_path;
                     $fileNames[] = "Version {$revision->version_number}: {$revision->file_name}";
                     $version = "v{$revision->version_number}.0";
 
-                    // Sending the corrected file on is their approval of it: they sign the new version now
-                    if ($signedEarlierVersion) {
+                    // Fixed flow: sending the corrected file on is their approval of it, so they sign the new version now
+                    if ($signedEarlierVersion && !$document->route_based) {
                         $this->signatureService->stampIfDue($document, $actor, $ip);
-                        app(DocumentRoute::class)->pendingStopFor($document, $actingAs)?->update(['approved_at' => now()]);
                     }
                 }
 
@@ -717,39 +751,59 @@ class DocumentWorkflowService
                         'file_path'   => $path,
                         'file_size'   => $file->getSize(),
                         'file_type'   => $file->getClientMimeType(),
-                        'reason'      => $note ?? 'Correction for: ' . ($document->return_reason ?: 'returned document'),
+                        'reason'      => $reason,
                     ]);
                 }
+
+                $official = $returner;
+                if ($document->route_based) {
+                    // The uploader heading the route approves (and signs) their own stop as they resend it
+                    $this->approveOwnLeadingStops($document, $actingAs, $actor, $ip);
+                    $official = app(DocumentRoute::class)->nextStop($document)?->user;
+                    if (!$official) {
+                        // Nobody else left on the route: the correction finishes it
+                        $document->update(['return_reason' => null, 'version' => $version]);
+                        $this->logResubmitted($document, $fileNames, 'and the route is complete', $note, $actor, $ip);
+                        $this->approveAndRouteToReceiving($document, $actor, $ip);
+
+                        return null;
+                    }
+                }
+
+                $delivery = $this->deliveryTo($official, $official->department_id ?? $document->department_id);
+                $holder = $delivery['holder'] ?? $official;
+                $recheck = $document->route_based;
 
                 RoutingSlip::create([
                     'document_id'          => $document->document_id,
                     'tracking_number'      => $document->tracking_number ?: ('RS-RET-' . $document->reference_number),
                     'from_user_id'         => $actor->id,
                     'from_department_id'   => $actor->department_id ?? $document->current_holder_department_id,
-                    'to_user_id'           => $returner->id,
+                    'to_user_id'           => $holder->id,
                     'target_department_id' => $delivery['columns']['current_holder_department_id'],
                     'sender_name'          => $actor->name,
                     'action'               => 'resubmit',
-                    'instruction'          => 'Corrected and resubmitted' . ($revision ? " as Version {$revision->version_number}" : '') . ($note ? ": {$note}" : '.') . $delivery['note'],
+                    'instruction'          => ($recheck ? 'Corrected and resent for re-check' : 'Corrected and resubmitted')
+                        . ($revision ? " as Version {$revision->version_number}" : '') . ($note ? ": {$note}" : '.') . $delivery['note'],
                     'status'               => 'pending',
                     'date_received'        => now(),
                     'acting_for_user_id'   => $actingFor?->id,
                 ]);
 
+                $returnedAt = (int) $document->current_step_index;
                 $document->update([
-                    'status'             => 'Sent',
-                    'return_reason'      => null,
-                    'current_step_index' => $stepIndex,
-                    'version'            => $version,
-                ] + $delivery['columns']);
+                    'status'        => 'Sent',
+                    'return_reason' => null,
+                    'version'       => $version,
+                ] + $delivery['columns'] + ($recheck ? [] : [
+                    // Fixed flow: back to the returner's acceptance point (Mayor stage 4 → accept 5, internal ≤2, external 1)
+                    'current_step_index' => $returnedAt >= 4 ? 4 : ($document->is_internal ? min(max($returnedAt, 1), 2) : 1),
+                ]));
+                $this->mayoral->markReceived($document, $official, $actor);
 
-                $this->auditTrailService->logDocumentAction(
-                    document: $document,
-                    action: 'Resubmitted',
-                    description: 'Correction submitted (' . implode(', ', $fileNames) . ") and sent back to {$returner->name}." . ($note ? " Note: {$note}" : ''),
-                    actor: $actor,
-                    ipAddress: $ip
-                );
+                $this->logResubmitted($document, $fileNames, ($recheck ? 'and resent to ' : 'and sent back to ') . $holder->name . ($recheck ? ' for re-check' : ''), $note, $actor, $ip);
+
+                return ['holder' => $holder, 'department_id' => $delivery['columns']['current_holder_department_id']];
             });
         } catch (\Throwable $e) {
             foreach ($storedPaths as $path) {
@@ -758,15 +812,28 @@ class DocumentWorkflowService
             throw $e;
         }
 
-        \App\Services\NotificationService::triggerDocumentReceiptNotification(
-            document: $document,
-            targetUserId: $returner->id,
-            targetDeptId: $returner->department_id,
-            targetRole: $returner->role?->role_name,
-            sender: $actor
-        );
+        if ($delivery) {
+            \App\Services\NotificationService::triggerDocumentReceiptNotification(
+                document: $document,
+                targetUserId: $delivery['holder']->id,
+                targetDeptId: $delivery['department_id'],
+                targetRole: $delivery['holder']->role?->role_name,
+                sender: $actor
+            );
+        }
 
         return $document;
+    }
+
+    private function logResubmitted(Document $document, array $fileNames, string $where, ?string $note, User $actor, ?string $ip): void
+    {
+        $this->auditTrailService->logDocumentAction(
+            document: $document,
+            action: 'Resubmitted',
+            description: 'Correction submitted (' . implode(', ', $fileNames) . ") {$where}." . ($note ? " Note: {$note}" : ''),
+            actor: $actor,
+            ipAddress: $ip
+        );
     }
 
     /**

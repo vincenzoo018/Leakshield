@@ -8,9 +8,11 @@ type ReturnModalProps = {
     onClose: () => void;
     onConfirm: (reason: string) => void;
     identifier?: string;
+    /** The uploader: every return goes back to them (DocumentWorkflowService::uploaderFor) */
+    returnTo?: { name: string; is_you: boolean } | null;
 };
 
-export function ReturnModal({ open, onClose, onConfirm, identifier }: ReturnModalProps) {
+export function ReturnModal({ open, onClose, onConfirm, identifier, returnTo }: ReturnModalProps) {
     const [reason, setReason] = useState('');
 
     return (
@@ -48,6 +50,11 @@ export function ReturnModal({ open, onClose, onConfirm, identifier }: ReturnModa
             }
         >
             <div className="space-y-6">
+                {returnTo && (
+                    <p className="text-sm text-slate-600">
+                        Returns to <span className="font-semibold text-slate-900">{returnTo.is_you ? 'you' : returnTo.name}</span> (uploader)
+                    </p>
+                )}
                 <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
                         Reason for Return <span className="text-red-500">*</span>

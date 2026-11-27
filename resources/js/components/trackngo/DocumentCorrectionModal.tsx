@@ -34,7 +34,8 @@ export function findReturner(doc: any): string {
 }
 
 /**
- * Returned document → the holder sends the correction back to whoever returned it (POST /documents/{id}/resubmit):
+ * Returned document (always with its uploader) → the uploader sends the correction on (POST /documents/{id}/resubmit):
+ * a routed document goes through its route again for re-check, a fixed-flow one back to whoever returned it;
  * either missing / corrected supporting files (kept alongside the original), or — when they may upload versions —
  * the corrected main file as a new version (every earlier version is kept).
  */
@@ -55,6 +56,12 @@ export function DocumentCorrectionModal({ open, onClose, document: doc, returnRe
     const docRef = doc?.reference_number ?? doc?.tracking_number ?? 'Document';
     const reasonText = returnReason || doc?.return_reason || 'Document requires remediation or missing files.';
     const returner = findReturner(doc);
+    // A routed document goes through its route again from the first person who approved it (re-check);
+    // the older fixed flow goes straight back to whoever returned it
+    const routed = Boolean(doc?.route_info);
+    const recheckBy: string = doc?.route_info?.next_name ?? (doc?.route_info?.ends_with === 'release' ? 'Receiving' : returner);
+    const destination = routed ? `will be resent to ${recheckBy} for re-check` : `will be sent back to ${returner}`;
+    const submitLabel = routed ? `Submit & Resend to ${recheckBy}` : `Submit & Send Back to ${returner}`;
     const ready = versionMode ? Boolean(mainFile.file) && !mainFile.reading && note.trim().length >= 5 : files.length > 0;
 
     // Several files at once (picker or drop); wrong types, oversized files and files past the limit are refused with the reason
@@ -121,8 +128,8 @@ export function DocumentCorrectionModal({ open, onClose, document: doc, returnRe
             title="Upload Document Correction"
             identifier={docRef}
             description={versionMode
-                ? `Upload the corrected document as Version ${nextVersion}. ${docRef} will be sent back to ${returner}.`
-                : `Attach the missing or corrected files. ${docRef} will be sent back to ${returner}.`}
+                ? `Upload the corrected document as Version ${nextVersion}. ${docRef} ${destination}.`
+                : `Attach the missing or corrected files. ${docRef} ${destination}.`}
             icon={<AlertCircle className="h-5 w-5 text-rose-600" />}
             maxWidth="max-w-xl"
             headerClassName="bg-rose-50/70 rounded-t-[8px]"
@@ -143,7 +150,7 @@ export function DocumentCorrectionModal({ open, onClose, document: doc, returnRe
                         disabled={!ready || isUploading}
                         className="rounded-lg bg-rose-600 px-5 py-2 text-[14px] font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
                     >
-                        {isUploading ? 'Submitting...' : versionMode && mainFile.reading ? 'Reading file...' : `Submit & Send Back to ${returner}`}
+                        {isUploading ? 'Submitting...' : versionMode && mainFile.reading ? 'Reading file...' : submitLabel}
                     </button>
                 </>
             }

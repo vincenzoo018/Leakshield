@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { getStandardizedStatus, STATUS_STYLE_CONFIG, StandardizedStatus } from '@/lib/status-helper';
+import { AlertCircle, CheckCircle2, RotateCcw, Send } from 'lucide-react';
+import { getStandardizedStatus, isFinalizedOrArchived, STATUS_STYLE_CONFIG, StandardizedStatus } from '@/lib/status-helper';
 
 export type DocumentStatus = 
     | StandardizedStatus 
@@ -45,6 +45,41 @@ export function SeverityPill({ status, className, useStandardized = true }: Seve
             {config.label}
         </span>
     );
+}
+
+const MARKER = 'mt-1 flex w-fit items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-px text-[11px] font-medium text-amber-800';
+
+/**
+ * Under the status in document lists (DocumentListQuery::withReturnInfo): who returned it while it is back with its
+ * uploader, "Resent" once the correction reached the next person, otherwise how many times it was returned.
+ */
+export function ReturnMarker({ doc }: { doc: any }) {
+    const status = String(doc?.status || '').toLowerCase();
+    const count = Number(doc?.return_count) || 0;
+
+    if (status === 'returned') {
+        return doc?.returned_by
+            ? <span className="mt-1 block whitespace-nowrap text-[11px] font-medium text-red-600">by {doc.returned_by}</span>
+            : null;
+    }
+    if (doc?.resent) {
+        return (
+            <span className={MARKER} title={count > 1 ? `Returned ${count}×` : undefined}>
+                <Send className="h-3 w-3" />
+                Resent
+            </span>
+        );
+    }
+    if (count > 0 && !isFinalizedOrArchived(doc?.status)) {
+        return (
+            <span className={MARKER}>
+                <RotateCcw className="h-3 w-3" />
+                Returned {count}×
+            </span>
+        );
+    }
+
+    return null;
 }
 
 export function UrgentBadge() {

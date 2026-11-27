@@ -62,6 +62,9 @@ class DocumentController extends Controller
             // Steps for the progress bar and where approving sends it next
             $document->setAttribute('route_info', app(\App\Services\Document\DocumentRoute::class)->present($document));
         }
+        // Every return goes back to the uploader; the Return dialog names them
+        $uploader = app(\App\Services\Document\DocumentWorkflowService::class)->uploaderFor($document);
+        $document->setAttribute('return_to', $uploader ? ['name' => $uploader->name, 'is_you' => (int) $uploader->id === (int) $user->id] : null);
         // Deadline, extension, the Mayor's 10 days and the Officer-in-Charge (and what this viewer may do)
         $document->setAttribute('compliance', app(\App\Services\Document\DocumentCompliancePresenter::class)->present($document, $user));
         // Versions of the main file (for those who may open it) and whether this viewer may edit the details or
@@ -321,9 +324,13 @@ class DocumentController extends Controller
         ]);
 
         $actor = $request->user() ?: auth()->user();
-        $this->documentService->executeWorkflowAction((int) $id, 'return', $request->all(), $actor, $request->ip());
+        $document = $this->documentService->executeWorkflowAction((int) $id, 'return', $request->all(), $actor, $request->ip());
+        $document->loadMissing('currentHolder');
+        $holder = $document->currentHolder;
 
-        return redirect()->back()->with('success', 'Document returned for revision.');
+        return redirect()->back()->with('success', $holder && (int) $holder->id === (int) $actor->id
+            ? 'Document kept with you for correction.'
+            : 'Document returned to ' . ($holder?->name ?? 'the uploader') . ' for correction.');
     }
 
     public function forward(Request $request, $id)
@@ -388,9 +395,12 @@ class DocumentController extends Controller
             'ocr_text'  => $request->input('ocr_text'),
         ], $actor, $request->ip());
 
-        $document->loadMissing('currentHolder');
+        $document->load('currentHolder');
+        $to = $document->currentHolder?->name ?? 'the reviewer';
 
-        return redirect()->back()->with('success', 'Correction submitted and sent back to ' . ($document->currentHolder?->name ?? 'the reviewer') . '.');
+        return redirect()->back()->with('success', $document->route_based
+            ? "Correction resent to {$to} for re-check."
+            : "Correction submitted and sent back to {$to}.");
     }
 
     public function addAttachment(Request $request, $id)

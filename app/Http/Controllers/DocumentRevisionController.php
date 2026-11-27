@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreDocumentRevisionRequest;
 use App\Models\Document;
 use App\Services\Document\DocumentRevisionService;
+use App\Services\Document\DocumentRoute;
+use App\Services\Document\DocumentWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +31,14 @@ class DocumentRevisionController extends Controller
         $revision = $this->revisionService->create(
             $document, $request->file('file'), $request->input('reason'), $request->user(), $request->ip(), $request->input('ocr_text')
         );
+
+        // Only the uploader gets here before anyone received it: when they head their own route they signed the
+        // earlier version on filing, so they sign this one as they upload it (a returned one is signed when resent)
+        if ($document->route_based && strtolower((string) $document->status) !== 'returned') {
+            $workflow = app(DocumentWorkflowService::class);
+            $workflow->approveOwnLeadingStops($document, $workflow->actingAs($document, $request->user()), $request->user(), $request->ip());
+            app(DocumentRoute::class)->sync($document->refresh());
+        }
 
         $message = "Version {$revision->version_number} is now the current file."
             . ($hadSignatures ? ' The signatories sign this version again as it reaches them.' : '');

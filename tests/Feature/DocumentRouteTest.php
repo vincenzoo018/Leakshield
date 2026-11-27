@@ -192,26 +192,46 @@ class DocumentRouteTest extends TestCase
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
         $this->assertSame('Signature:Ricardo Tester:Under review:0', $this->current($doc));
 
+        // Returned to the uploader (the clerk who filed it), not one stop back to the Mayor
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/return", ['reason' => 'Missing site plan'])->assertSessionHasNoErrors();
         $doc->refresh();
-        $this->assertSame($this->mayor->id, $doc->current_holder_id); // one stop back
-        $this->assertSame([5, 3], [$doc->total_steps, $doc->current_step_index]); // no extra steps
-        $this->assertSame('Signature:Ricardo Tester:Returned to Michelle Tester for correction:1', $this->current($doc));
+        $this->assertSame(['Returned', $this->clerk->id], [$doc->status, $doc->current_holder_id]);
+        $this->assertSame([5, 1], [$doc->total_steps, $doc->current_step_index]); // back at the start, no extra steps
+        $this->assertSame('Correction:Juan Tester:Returned by Ricardo Tester:0', $this->current($doc));
+        // The Mayor approved it before: the Mayor checks the correction again
+        $this->assertSame([
+            'Correction:Juan Tester:current',
+            'Re-check:Michelle Tester:pending',
+            'Signature:Ricardo Tester:pending',
+            'Approval:Bea Tester:pending',
+            'Release:Juan Tester:pending',
+        ], $this->labels($doc));
+        // Nobody but the uploader holds it, so the Mayor cannot act on it now
+        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/approve-next")->assertForbidden();
 
-        // The returned holder corrects it; it comes straight back to whoever returned it
-        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/resubmit", [
+        // The uploader attaches the missing file; it goes through the route again from the first approver
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/resubmit", [
             'files' => [UploadedFile::fake()->create('site-plan.pdf', 10, 'application/pdf')],
-        ])->assertSessionHasNoErrors();
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', 'Correction resent to Michelle Tester for re-check.');
         $doc->refresh();
-        $this->assertSame($this->engineer->id, $doc->current_holder_id);
-        $this->assertSame([5, 3], [$doc->total_steps, $doc->current_step_index]);
-        $this->assertSame('Signature:Ricardo Tester:Corrected · back for review:1', $this->current($doc));
+        $this->assertSame(['Sent', $this->mayor->id], [$doc->status, $doc->current_holder_id]);
+        $this->assertSame([5, 2], [$doc->total_steps, $doc->current_step_index]);
+        $this->assertSame('Re-check:Michelle Tester:Corrected · resent for re-check:0', $this->current($doc));
+        $this->assertSame('Resent:Juan Tester:done', $this->labels($doc)[0]);
+
+        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
+        $this->assertSame('Re-check:Michelle Tester:Checking the correction:0', $this->current($doc));
+        $this->post("/documents/{$doc->document_id}/approve-next")->assertSessionHasNoErrors();
+        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->assertStringContainsString('For your signature', $doc->routingSlips()->where('action', 'route')->latest('slip_id')->first()->instruction);
+        // Only supporting files were added: the Mayor's signature on the main file still stands
+        $this->assertSame(1, DigitalSignature::where('document_id', $doc->document_id)->where('signed_by_user_id', $this->mayor->id)->count());
 
         $this->approve($this->engineer, $doc);
         $this->approve($this->budget, $doc);
 
         $this->assertSame([
-            'Submitted:Juan Tester:done',
+            'Resent:Juan Tester:done',
             'Signed:Michelle Tester:done',
             'Signed:Ricardo Tester:done',
             'Approved:Bea Tester:done',
@@ -219,6 +239,77 @@ class DocumentRouteTest extends TestCase
         ], $this->labels($doc));
         // The return stays visible on the step of whoever returned it
         $this->assertSame([0, 0, 1, 0, 0], array_column(app(DocumentRoute::class)->steps($doc), 'returns'));
+    }
+
+    public function test_internal_return_goes_to_the_uploader_and_passes_every_earlier_approver_again(): void
+    {
+        // Department 1 (health) → Department 2 (engineer) → Department 3 (budget) → Mayor
+        $this->fileInternal($this->healthHead, [$this->stop($this->engineer, true), $this->stop($this->budget, false), $this->stop($this->mayor, true)])->assertSessionHasNoErrors();
+        $doc = $this->latest();
+        $this->approve($this->engineer, $doc);
+        $this->approve($this->budget, $doc);
+        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
+
+        // The Mayor spots a missing attachment: back to Department 1, who uploaded it
+        $this->post("/documents/{$doc->document_id}/return", ['reason' => 'Attach the signed budget annex'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Document returned to Elena Tester for correction.');
+        $doc->refresh();
+        $this->assertSame(['Returned', $this->healthHead->id], [$doc->status, $doc->current_holder_id]);
+        $this->assertSame(2, $doc->routeStops()->whereNull('approved_at')->whereNotNull('previously_approved_at')->count());
+
+        // Department 2 may not replace the file; only the uploader may, now that it is returned to them
+        $version = fn (User $user) => $this->actingAs($user)->postJson("/documents/{$doc->document_id}/revisions", [
+            'file' => UploadedFile::fake()->createWithContent('memo-v2.pdf', '%PDF-1.4 memo v2'), 'reason' => 'Added the annex page',
+        ]);
+        $version($this->engineer)->assertForbidden();
+        $this->actingAs($this->healthHead)->post("/documents/{$doc->document_id}/resubmit", [
+            'mode' => 'version', 'main_file' => UploadedFile::fake()->createWithContent('memo-v2.pdf', '%PDF-1.4 memo v2'), 'note' => 'Added the signed annex',
+        ])->assertSessionHasNoErrors();
+
+        // Department 2 re-checks (and signs the new version), then Department 3, then the Mayor
+        $doc->refresh();
+        $this->assertSame([$this->engineer->id, 'v2.0'], [$doc->current_holder_id, $doc->version]);
+        $this->assertSame([
+            'Resent:Elena Tester:done',
+            'Re-check:Ricardo Tester:current',
+            'Re-check:Bea Tester:pending',
+            'Signature:Michelle Tester:pending',
+            'Completion:Elena Tester:pending',
+        ], $this->labels($doc));
+        $this->approve($this->engineer, $doc);
+        $this->assertSame($this->budget->id, $doc->refresh()->current_holder_id);
+        $this->assertStringContainsString('For your re-check', $doc->routingSlips()->where('action', 'route')->latest('slip_id')->first()->instruction);
+        $this->approve($this->budget, $doc);
+        $this->assertSame($this->mayor->id, $doc->refresh()->current_holder_id);
+        $this->approve($this->mayor, $doc);
+
+        $doc->refresh();
+        $this->assertSame('completed', $doc->status);
+        $v2 = \App\Models\DocumentRevision::where('document_id', $doc->document_id)->where('version_number', 2)->sole();
+        // Both signers signed Version 2
+        $this->assertSame(2, DigitalSignature::where('revision_id', $v2->revision_id)->count());
+        $this->assertSame([0, 0, 0, 1, 0], array_column(app(DocumentRoute::class)->steps($doc), 'returns'));
+    }
+
+    public function test_the_lists_show_who_returned_a_document_and_when_it_was_resent(): void
+    {
+        $this->fileInternal($this->healthHead, [$this->stop($this->engineer, false), $this->stop($this->mayor, true)])->assertSessionHasNoErrors();
+        $doc = $this->latest();
+        $this->approve($this->engineer, $doc);
+        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/accept");
+        $this->post("/documents/{$doc->document_id}/return", ['reason' => 'Missing annex'])->assertSessionHasNoErrors();
+
+        $row = fn (User $user, string $url) => collect($this->actingAs($user)->get($url)->assertOk()->viewData('page')['props']['dbDocuments'])
+            ->firstWhere('document_id', $doc->document_id);
+        $this->assertSame([1, 'Michelle Tester', false], array_values(array_intersect_key($row($this->healthHead, '/department-head/documents'), array_flip(['return_count', 'returned_by', 'resent']))));
+
+        $this->actingAs($this->healthHead)->post("/documents/{$doc->document_id}/resubmit", [
+            'files' => [UploadedFile::fake()->create('annex.pdf', 10, 'application/pdf')],
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($row($this->engineer, '/department-head/documents')['resent']);
+
+        $this->approve($this->engineer, $doc);
+        $this->assertSame([1, null, false], array_values(array_intersect_key($row($this->engineer, '/department-head/documents'), array_flip(['return_count', 'returned_by', 'resent']))));
     }
 
     public function test_internal_route_is_registered_automatically_then_follows_the_route_and_completes_back_to_the_sender(): void
@@ -263,6 +354,29 @@ class DocumentRouteTest extends TestCase
         ], $this->labels($doc));
     }
 
+    public function test_the_uploader_may_replace_the_file_only_until_it_is_received(): void
+    {
+        $this->fileInternal($this->healthHead, [$this->stop($this->healthHead, true), $this->stop($this->engineer, true)])->assertSessionHasNoErrors();
+        $doc = $this->latest();
+        $upload = fn (User $user) => $this->actingAs($user)->postJson("/documents/{$doc->document_id}/revisions", [
+            'file' => UploadedFile::fake()->createWithContent('memo-v2.pdf', '%PDF-1.4 memo v2'), 'reason' => 'Fixed a typo in the title',
+        ]);
+
+        // Nobody has received it yet: the uploader replaces the file and signs the new version on the spot
+        $upload($this->engineer)->assertForbidden();
+        $upload($this->healthHead)->assertOk()->assertJson(['version_number' => 2]);
+        $v2 = \App\Models\DocumentRevision::where('document_id', $doc->document_id)->where('version_number', 2)->sole();
+        $this->assertTrue(DigitalSignature::where('revision_id', $v2->revision_id)->where('signed_by_user_id', $this->healthHead->id)->exists());
+        $this->assertSame($this->engineer->id, $doc->refresh()->current_holder_id);
+        $this->assertSame('Signature:Ricardo Tester:current', $this->labels($doc)[2]);
+
+        // Once received, not even the uploader changes it (it has to be returned to them first)
+        $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/accept")->assertSessionHasNoErrors();
+        $upload($this->healthHead)->assertForbidden()
+            ->assertJson(['message' => 'This document is already being processed. A new version can be uploaded only when it is returned to you.']);
+        $upload($this->engineer)->assertForbidden();
+    }
+
     public function test_the_route_is_fixed(): void
     {
         $this->fileExternal([$this->stop($this->mayor, true), $this->stop($this->engineer, false)]);
@@ -276,10 +390,12 @@ class DocumentRouteTest extends TestCase
         // Only the current holder may approve
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/approve-next")->assertForbidden();
 
-        // A returned document is corrected, not approved
+        // A returned document is corrected by its uploader, not approved
         $this->approve($this->mayor, $doc);
         $this->actingAs($this->engineer)->post("/documents/{$doc->document_id}/return", ['reason' => 'Wrong form']);
-        $this->actingAs($this->mayor)->post("/documents/{$doc->document_id}/approve-next")->assertSessionHasErrors('route');
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/approve-next")->assertSessionHasErrors('route');
+        // And it cannot be returned again while it is with the uploader
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/return", ['reason' => 'Again'])->assertSessionHasErrors('reason');
     }
 
     public function test_the_signed_copy_is_rebuilt_after_every_signature(): void
