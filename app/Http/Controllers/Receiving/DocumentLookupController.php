@@ -49,12 +49,16 @@ class DocumentLookupController extends Controller
     /** The search page; $internal when the number belongs to an internal document the clerk may not look into */
     private function searchPage(string $page, string $q, bool $notFound, bool $internal = false): Response
     {
-        return Inertia::render($page === 'arta-timeline' ? 'receiving/documents/ArtaTimeline' : 'receiving/documents/LocationMap', [
+        $timeline = $page === 'arta-timeline';
+
+        return Inertia::render($timeline ? 'receiving/documents/ArtaTimeline' : 'receiving/documents/LocationMap', [
             'document' => null,
             'query'    => $q,
             'notFound' => $notFound,
             'internal' => $internal,
-            'recent'   => $this->recent(),
+            'recent'   => $timeline ? [] : $this->recent(),
+            // ARTA Timeline: the documents to follow up (approaching the deadline, due today or overdue)
+            'followUp' => $timeline ? $this->followUp() : [],
         ]);
     }
 
@@ -206,7 +210,41 @@ class DocumentLookupController extends Controller
         ];
     }
 
-    /** External documents still in process, nearest deadline first (shown on the search page) */
+    /**
+     * External documents in process that need a follow-up, every one of them: overdue first (most days late first),
+     * then due today, then approaching the deadline (fewest days left first). Documents still well within their
+     * period are left out.
+     */
+    private function followUp(): array
+    {
+        $rank = [ArtaClock::OVERDUE => 0, ArtaClock::DUE => 1, ArtaClock::APPROACHING => 2];
+
+        return Document::with(['type', 'currentHolder', 'currentHolderDepartment'])
+            ->where('is_internal', false)
+            ->whereRaw('LOWER(status) NOT IN (' . ArtaClock::placeholders() . ')', ArtaClock::CLOSED_STATUSES)
+            ->get()
+            ->map(fn (Document $document) => ['document' => $document, 'timing' => $this->clock->evaluate($document)])
+            ->filter(fn (array $row) => isset($rank[$row['timing']['status']]))
+            ->sort(fn (array $a, array $b) => [$rank[$a['timing']['status']], -$a['timing']['overdue_days'], $a['timing']['remaining_days']]
+                <=> [$rank[$b['timing']['status']], -$b['timing']['overdue_days'], $b['timing']['remaining_days']])
+            ->map(fn (array $row) => [
+                'document_id'      => $row['document']->document_id,
+                'reference_number' => $row['document']->reference_number,
+                'tracking_number'  => $row['document']->tracking_number,
+                'title'            => $row['document']->visibleTitle(),
+                'type'             => $row['document']->type?->type_name,
+                'due_date'         => $row['timing']['deadline']->toDateString(),
+                'status'           => $row['timing']['status'],
+                'remaining_days'   => $row['timing']['remaining_days'],
+                'overdue_days'     => $row['timing']['overdue_days'],
+                // Who to follow up with
+                'holder'           => $row['document']->currentHolder?->name ?? $row['document']->currentHolderDepartment?->department_name,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** External documents still in process, nearest deadline first (shown on the Location Map search page) */
     private function recent(): array
     {
         return Document::with('type')

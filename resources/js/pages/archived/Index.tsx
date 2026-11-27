@@ -9,8 +9,9 @@ import {
     ArrowDown,
     X,
     ExternalLink,
+    Printer,
 } from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import TrackngoLayout from '@/layouts/trackngo/TrackngoLayout';
 import { SeverityPill } from '@/components/trackngo/SeverityPill';
 import { ExportPasswordModal } from '@/components/trackngo/ExportPasswordModal';
@@ -42,6 +43,16 @@ export default function ArchivedDocumentsIndex() {
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
     const [exportModalOpen, setExportModalOpen] = useState(false);
     const [previewDoc, setPreviewDoc] = useState<any | null>(null);
+    // Paper copy of a finished document: the final signed copy (or the file when nothing was signed), PIN first
+    const [fileAction, setFileAction] = useState<{ doc: any; mode: 'download' | 'print' } | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
+    // A newer message restarts the timer instead of being hidden by the previous one
+    const toastTimer = useRef<number | undefined>(undefined);
+    const showToast = (message: string) => {
+        setToast(message);
+        window.clearTimeout(toastTimer.current);
+        toastTimer.current = window.setTimeout(() => setToast(null), 4000);
+    };
 
     // Finished on or before the ARTA due day (documents without a deadline count as on time)
     const onTime = useMemo(() => {
@@ -477,6 +488,28 @@ export default function ArchivedDocumentsIndex() {
                                                     deleteTitle="Delete Record"
                                                     extraActions={
                                                         <>
+                                                            {doc.can_download && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setFileAction({ doc, mode: 'download' })}
+                                                                        title={doc.signed_file_path ? 'Download the final signed copy' : 'Download'}
+                                                                        aria-label="Download"
+                                                                        className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
+                                                                    >
+                                                                        <Download className="h-[18px] w-[18px]" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setFileAction({ doc, mode: 'print' })}
+                                                                        title={doc.signed_file_path ? 'Print the final signed copy' : 'Print'}
+                                                                        aria-label="Print"
+                                                                        className="p-1 text-slate-400 hover:text-[#0066cc] transition-colors rounded hover:bg-slate-100/70 focus:outline-none focus:ring-2 focus:ring-[#0066cc]/40 active:scale-95 cursor-pointer"
+                                                                    >
+                                                                        <Printer className="h-[18px] w-[18px]" />
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setPreviewDoc(doc)}
@@ -634,6 +667,23 @@ export default function ArchivedDocumentsIndex() {
                     onSuccess={handleExportCSV}
                     documentId={0}
                 />
+
+                {/* ── Download / Print a finished document (document PIN first) ── */}
+                {fileAction && (
+                    <ExportPasswordModal
+                        isOpen
+                        onClose={() => setFileAction(null)}
+                        onSuccess={showToast}
+                        documentId={fileAction.doc.document_id}
+                        variant={fileAction.doc.signed_file_path ? 'signed' : null}
+                        mode={fileAction.mode}
+                        identifier={fileAction.doc.reference_number}
+                    />
+                )}
+
+                {toast && (
+                    <div role="status" className="fixed right-4 bottom-4 z-50 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-lg">{toast}</div>
+                )}
             </div>
         </TrackngoLayout>
     );

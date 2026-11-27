@@ -58,6 +58,17 @@ class DocumentListController extends Controller
             ->orderBy('updated_at', 'desc')
             ->get();
 
+        // Download / Print a paper copy (PIN asked first) for those who may open the document; a confidential one
+        // keeps its title hidden from everyone else
+        $viewer = request()->user();
+        foreach ($documents as $document) {
+            $canOpen = $document->contentsVisibleTo($viewer);
+            $document->setAttribute('can_download', $canOpen && (bool) ($document->signed_file_path ?: $document->attachment_path));
+            if (!$canOpen) {
+                $document->setAttribute('title', $document->visibleTitle($viewer));
+            }
+        }
+
         return Inertia::render('archived/Index', [
             'dbDocuments'     => $documents,
             'dbDepartments'   => $this->activeDepartments(),

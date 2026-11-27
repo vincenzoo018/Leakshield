@@ -101,8 +101,7 @@ class DocumentRevisionService
             description: "Version {$number} uploaded by {$actor->name} ({$revision->file_name}). Reason: {$reason}"
                 . ($signers->isNotEmpty()
                     ? " The {$signers->count()} signature(s) on Version {$previous->version_number} stay with that version; the signatories sign Version {$number} again."
-                    : '')
-                . ' SHA-256 ' . substr((string) $revision->file_hash, 0, 16) . '…',
+                    : ''),
             actor: $actor,
             ipAddress: $ipAddress
         );
@@ -158,7 +157,6 @@ class DocumentRevisionService
                 'file_name'              => $revision->file_name,
                 'file_size'              => $revision->file_size,
                 'mime_type'              => $revision->mime_type,
-                'file_hash'              => $revision->file_hash ? substr($revision->file_hash, 0, 16) : null,
                 'reason'                 => $revision->revision_reason,
                 'created_by'             => $revision->created_by_name,
                 'created_at'             => $revision->created_at?->toIso8601String(),

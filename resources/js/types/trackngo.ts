@@ -170,9 +170,7 @@ export type DigitalSignature = {
     user_name: string;
     document_id: number;
     signature_image?: string;
-    signature_hash: string;
     action_type?: string;
-    ip_address: string;
     signed_at: string;
 };
 
@@ -207,7 +205,8 @@ export type AuditTrailEntry = {
     document_ref?: string | null;
     action: string;
     description: string;
-    ip_address: string;
+    /** Sent to the Admin only */
+    ip_address?: string | null;
     timestamp: string;
     formatted_time?: string;
 };

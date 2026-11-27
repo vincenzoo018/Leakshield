@@ -39,6 +39,8 @@ export default function AuditTrailIndex({
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    // Network addresses are for the Admin only (the server sends them to no one else)
+    const showIp = currentRole === 'admin';
 
     // Changing the search or a filter goes back to the first page of results
     const filterBy = <T,>(setFilter: (value: T) => void) => (value: T) => {
@@ -161,7 +163,7 @@ export default function AuditTrailIndex({
             'Department',
             'Document Reference',
             'Description',
-            'IP Address',
+            ...(showIp ? ['IP Address'] : []),
         ];
 
         const rows = filteredLogs.map((log) => [
@@ -174,7 +176,7 @@ export default function AuditTrailIndex({
             `"${(log.department || '').replace(/"/g, '""')}"`,
             `"${log.document_ref || 'N/A'}"`,
             `"${(log.description || '').replace(/"/g, '""')}"`,
-            `"${log.ip_address || ''}"`,
+            ...(showIp ? [`"${log.ip_address || ''}"`] : []),
         ]);
 
         downloadCsv(`trackngo_audit_trail_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
@@ -314,7 +316,7 @@ export default function AuditTrailIndex({
                                         <th className="whitespace-nowrap px-4 py-3 font-normal">Action</th>
                                         <th className="whitespace-nowrap px-4 py-3 font-normal">By</th>
                                         <th className="px-4 py-3 font-normal">Details</th>
-                                        <th className="whitespace-nowrap px-4 py-3 font-normal">IP address</th>
+                                        {showIp && <th className="whitespace-nowrap px-4 py-3 font-normal">IP address</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[var(--tng-slate-100)]">
@@ -351,13 +353,13 @@ export default function AuditTrailIndex({
                                                     <td className="max-w-md px-4 py-3">
                                                         <p className="line-clamp-2">{log.description}</p>
                                                     </td>
-                                                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[12px] text-slate-500">{log.ip_address || '—'}</td>
+                                                    {showIp && <td className="whitespace-nowrap px-4 py-3 font-mono text-[12px] text-slate-500">{log.ip_address || '—'}</td>}
                                                 </tr>
                                             );
                                         })
                                     ) : (
                                         <tr>
-                                            <td colSpan={6} className="px-6 py-12 text-center text-sm text-[var(--tng-slate-500)]">
+                                            <td colSpan={showIp ? 6 : 5} className="px-6 py-12 text-center text-sm text-[var(--tng-slate-500)]">
                                                 {searchQuery || actionFilter !== 'all' || roleFilter !== 'all' || dateRangeFilter !== 'all'
                                                     ? 'No records match your filters.'
                                                     : 'No records yet.'}

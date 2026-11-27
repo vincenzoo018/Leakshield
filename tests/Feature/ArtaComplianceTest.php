@@ -395,6 +395,80 @@ class ArtaComplianceTest extends TestCase
         $this->assertSame([$this->budget->id, $this->mayor->id], [$doc->refresh()->current_holder_id, $doc->held_for_user_id]);
     }
 
+    // ── Records: no hashes or addresses on pages, paper copies, follow-up list ───────────────────────
+
+    public function test_the_trail_never_shows_hashes_and_only_the_admin_sees_ip_addresses(): void
+    {
+        $doc = $this->fileExternal([$this->stop($this->engineer)]);
+        $this->approve($this->engineer, $doc);
+        $stamped = AuditTrail::where('document_id', $doc->document_id)->where('action', 'Digital Signature Stamped')->sole();
+        $this->assertStringNotContainsString('SHA-256', $stamped->description);
+        $this->assertStringEndsWith('signature 1 of 1.', $stamped->description);
+
+        // Entries written before keep their stored text, but the hash never reaches a page
+        $old = AuditTrail::create([
+            'category' => 'action', 'document_id' => $doc->document_id, 'user_id' => $this->engineer->id, 'action' => 'Digital Signature Stamped',
+            'description' => 'Registered signature of Ricardo Tester stamped on the document — signature 1 of 1. SHA-256 cf0662b6ffdd11ec…',
+            'ip_address' => '10.20.30.40', 'timestamp' => now(),
+        ]);
+        $this->assertSame('Registered signature of Ricardo Tester stamped on the document — signature 1 of 1.', $old->visibleDescription($this->engineer));
+
+        $logs = fn (User $user, string $url) => collect($this->actingAs($user)->get($url)->assertOk()->viewData('page')['props']['actionLogs'])
+            ->firstWhere('audit_id', $old->audit_id);
+        $entry = $logs($this->engineer, '/department-head/audit-trail');
+        $this->assertSame('Registered signature of Ricardo Tester stamped on the document — signature 1 of 1.', $entry['description']);
+        $this->assertNull($entry['ip_address']);
+        $this->assertSame('10.20.30.40', $logs($this->admin, '/admin/audit-trail')['ip_address']);
+
+        // The document page: the signatures and the trail carry neither hashes nor addresses
+        $body = $this->actingAs($this->engineer)->get("/department-head/documents/{$doc->document_id}")->assertOk()->getContent();
+        foreach (['signature_hash', 'file_hash', 'SHA-256', '10.20.30.40'] as $secret) {
+            $this->assertStringNotContainsString($secret, $body);
+        }
+    }
+
+    public function test_a_finished_document_is_downloaded_or_printed_from_the_archive_after_the_pin(): void
+    {
+        $doc = $this->fileExternal([$this->stop($this->engineer, false)]);
+        $this->approve($this->engineer, $doc);
+        $this->actingAs($this->clerk)->post("/documents/{$doc->document_id}/release")->assertSessionHasNoErrors();
+        $this->assertSame('completed', $doc->refresh()->status);
+
+        // Offered to those who may open it, not to an office it never passed through
+        $row = fn (User $user, string $url) => collect($this->actingAs($user)->get($url)->assertOk()->viewData('page')['props']['dbDocuments'])
+            ->firstWhere('document_id', $doc->document_id);
+        $this->assertTrue($row($this->clerk, '/receiving/archived')['can_download']);
+        $this->assertTrue($row($this->engineer, '/department-head/archived')['can_download']);
+        $this->assertFalse($row($this->budget, '/department-head/archived')['can_download']);
+
+        // The document PIN first, every time; printing is recorded as a print
+        $this->clerk->forceFill(['document_pin' => Hash::make('135790')])->save();
+        $print = fn (array $data) => $this->actingAs($this->clerk)->postJson("/documents/{$doc->document_id}/export", $data + ['purpose' => 'print']);
+        $print([])->assertStatus(422);
+        $print(['pin' => '000000'])->assertForbidden();
+        $print(['pin' => '135790'])->assertOk()->assertDownload("Document_{$doc->reference_number}.pdf");
+        $this->assertSame('Original document printed after PIN verification',
+            AuditTrail::where('document_id', $doc->document_id)->where('action', 'Printed')->sole()->description);
+        $this->assertFalse(AuditTrail::where('document_id', $doc->document_id)->where('action', 'Exported')->exists());
+    }
+
+    public function test_the_arta_timeline_lists_every_document_near_its_deadline_or_overdue(): void
+    {
+        $overdue = $this->fileExternal([$this->stop($this->engineer)]);
+        $due = $this->fileExternal([$this->stop($this->budget)]);
+        $fine = $this->fileExternal([$this->stop($this->engineer)]);
+        $overdue->forceFill(['date_filed' => '2026-11-10 09:00:00', 'arta_due_date' => '2026-11-17'])->saveQuietly();
+        $due->forceFill(['date_filed' => '2026-11-18 09:00:00', 'arta_due_date' => '2026-11-25'])->saveQuietly();
+        $fine->forceFill(['arta_due_date' => '2026-12-31'])->saveQuietly();
+
+        // Most urgent first, with where each one is for the follow-up; one still well within its period is left out
+        $list = collect($this->actingAs($this->clerk)->get('/receiving/arta-timeline')->assertOk()->viewData('page')['props']['followUp']);
+        $this->assertSame([$overdue->document_id, $due->document_id], $list->pluck('document_id')->all());
+        $this->assertSame(['overdue', 'due'], $list->pluck('status')->all());
+        $this->assertGreaterThan(0, $list[0]['overdue_days']);
+        $this->assertSame(['Ricardo Tester', 'Bea Tester'], $list->pluck('holder')->all());
+    }
+
     // ── Public tracking (QR code) ────────────────────────────────────────────────────────────────────
 
     public function test_the_public_page_shows_the_same_steps_as_the_app_and_the_applicant_by_initials(): void

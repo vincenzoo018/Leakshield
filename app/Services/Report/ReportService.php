@@ -177,7 +177,8 @@ class ReportService implements ReportServiceInterface
             });
         }
 
-        $activityLogs = $auditQuery->orderBy('timestamp', 'desc')->take(100)->get()->map(function ($log) {
+        $showsIp = \App\Models\AuditTrail::showsIpTo($user);
+        $activityLogs = $auditQuery->orderBy('timestamp', 'desc')->take(100)->get()->map(function ($log) use ($showsIp, $user) {
             return [
                 'id'          => $log->audit_id,
                 'timestamp'   => Carbon::parse($log->timestamp)->format('Y-m-d H:i:s'),
@@ -186,8 +187,9 @@ class ReportService implements ReportServiceInterface
                 'userRole'    => $log->userRole ?? ($log->user->role->role_name ?? 'User'),
                 'department'  => $log->department ?? ($log->user->department->department_name ?? 'LGU Mati'),
                 'documentRef' => $log->document_ref ?? ($log->document->reference_number ?? '—'),
-                'ipAddress'   => $log->ip_address ?? '127.0.0.1',
-                'description' => $log->description,
+                // Network addresses are for the Admin only; descriptions follow the trail's confidentiality rules
+                'ipAddress'   => $showsIp ? ($log->ip_address ?? '127.0.0.1') : null,
+                'description' => $log->visibleDescription($user),
             ];
         })->values()->all();
 

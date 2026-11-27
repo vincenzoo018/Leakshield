@@ -127,7 +127,8 @@ class AuditTrailService implements AuditTrailServiceInterface
             'description'    => $log->visibleDescription(),
             'document_id'    => $log->document_id,
             'document_ref'   => $log->document_ref ?: ($log->document ? $log->document->reference_number : null),
-            'ip_address'     => $log->ip_address ?: '127.0.0.1',
+            // Network addresses are for the Admin only
+            'ip_address'     => AuditTrail::showsIpTo(auth()->user()) ? ($log->ip_address ?: '127.0.0.1') : null,
             'timestamp'      => $ts->toIso8601String(),
             'formatted_time' => $ts->format('M d, Y h:i A'),
         ];

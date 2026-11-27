@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import React, { useState } from 'react';
-import { Lock, Download, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Lock, Download, AlertCircle, ShieldCheck, Printer } from 'lucide-react';
 import {
     BaseModal,
     ModalSection,
@@ -23,13 +23,41 @@ type Props = {
     revisionId?: number | null;
     onSuccess: (message: string) => void;
     identifier?: string;
+    /** 'print' opens the browser's print dialog for the verified file (PDF / image); Word files are downloaded */
+    mode?: 'download' | 'print';
 };
 
 /**
  * Every download / export asks for the account's 6-digit document PIN (checked by the server, locked after too
  * many wrong tries). Accounts without a PIN are sent to Profile Settings to set one.
  */
-export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId, variant = null, revisionId = null, onSuccess, identifier }: Props) {
+/** Print a file the server streamed after the PIN check: a hidden frame opens the browser's print dialog */
+function printBlob(blob: Blob): void {
+    const url = URL.createObjectURL(blob);
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    frame.src = url;
+    frame.onload = () => {
+        window.setTimeout(() => {
+            try {
+                frame.contentWindow?.focus();
+                frame.contentWindow?.print();
+            } catch {
+                // The browser refused to print from the frame: open the file so it can be printed from there
+                window.open(url, '_blank');
+            }
+        }, 300);
+    };
+    document.body.appendChild(frame);
+    // The print dialog keeps reading the file while it is open
+    window.setTimeout(() => {
+        frame.remove();
+        URL.revokeObjectURL(url);
+    }, 10 * 60 * 1000);
+}
+
+export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId, variant = null, revisionId = null, onSuccess, identifier, mode = 'download' }: Props) {
+    const printing = mode === 'print';
     const [pin, setPin] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
@@ -57,6 +85,7 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                 body: JSON.stringify({
                     pin,
                     ...(variant ? { variant } : {}),
+                    ...(printing ? { purpose: 'print' } : {}),
                     ...(revisionId ? { revision_id: revisionId } : !variant && attachmentId ? { attachment_id: attachmentId } : {}),
                 }),
             });
@@ -75,9 +104,13 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                 return;
             }
 
-            if (!isJson) {
-                // The server streamed the original file: save it with the name it suggested
-                const blob = await response.blob();
+            // The server streamed the file: print it (PDF / image), or save it with the name it suggested
+            const blob = isJson ? null : await response.blob();
+            const type = (response.headers.get('content-type') || blob?.type || '').toLowerCase();
+            const printed = Boolean(blob) && printing && (type.includes('pdf') || type.startsWith('image/'));
+            if (blob && printed) {
+                printBlob(blob);
+            } else if (blob) {
                 const disposition = response.headers.get('content-disposition') || '';
                 const fileName = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] || `Document_${identifier || documentId}`;
                 const blobUrl = URL.createObjectURL(blob);
@@ -100,7 +133,11 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
 
             onSuccess(Number(documentId) === 0
                 ? 'Export verified. Your list has been downloaded.'
-                : 'Document exported successfully and logged in Audit Trail.');
+                : printed
+                    ? 'The print dialog is open. The print is recorded in the Audit Trail.'
+                    : printing
+                        ? 'Word files cannot be printed from the browser, so the file was downloaded for printing.'
+                        : 'Document exported successfully and logged in Audit Trail.');
             onClose();
             setPin('');
         } catch (err: any) {
@@ -114,9 +151,9 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
         <BaseModal
             isOpen={isOpen}
             onClose={isLoading ? () => {} : onClose}
-            title="Secure Document Export"
+            title={printing ? "Print Document" : "Secure Document Export"}
             identifier={identifier}
-            description="Your document PIN is required before downloading or exporting official municipal records."
+            description={printing ? "Your document PIN is required before printing official municipal records." : "Your document PIN is required before downloading or exporting official municipal records."}
             icon={<Lock className="h-5 w-5" />}
             maxWidth="max-w-md"
             formProps={{ onSubmit: handleExport }}
@@ -126,8 +163,8 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                         Cancel
                     </ModalSecondaryButton>
                     <ModalPrimaryButton isLoading={isLoading} loadingText="Verifying...">
-                        <Download className="h-4 w-4" />
-                        Export Document
+                        {printing ? <Printer className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+                        {printing ? 'Print Document' : 'Export Document'}
                     </ModalPrimaryButton>
                 </>
             }
@@ -167,7 +204,7 @@ export function ExportPasswordModal({ isOpen, onClose, documentId, attachmentId,
                         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-start gap-2 text-xs text-slate-600">
                             <ShieldCheck className="h-4 w-4 shrink-0 text-blue-600 mt-0.5" />
                             <span>
-                                This export event will be permanently recorded in the system Audit Trail with timestamp, document ID, and user identity.
+                                This {printing ? "print" : "export"} event will be permanently recorded in the system Audit Trail with timestamp, document ID, and user identity.
                             </span>
                         </div>
                     </div>

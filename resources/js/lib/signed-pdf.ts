@@ -25,7 +25,6 @@ export type SignatureBlock = {
     name: string;
     position: string;
     date: string;
-    hash: string | null;
 };
 
 const A4 = { width: 595.28, height: 841.89 };
@@ -116,7 +115,6 @@ export function signatureBlocks(signatories: any[] = []): SignatureBlock[] {
             .filter(Boolean)
             .join(', '),
         date: formatSignedAt(s.signed_at),
-        hash: s.signature?.signature_hash ?? null,
     }));
 }
 

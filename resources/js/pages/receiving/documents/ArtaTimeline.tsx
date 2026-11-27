@@ -1,11 +1,23 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, CalendarClock, Search } from 'lucide-react';
+import { CalendarClock, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 import TrackngoLayout from '@/layouts/trackngo/TrackngoLayout';
 
 type Day = { date: string; kind: 'filed' | 'counted' | 'holiday' | 'weekend'; label: string | null; number: number | null; overdue: boolean; extension: boolean; is_due: boolean; is_today: boolean };
 type Hop = { step: number; action: string; from: string | null; handler: string | null; role: string | null; department: string | null; arrived_at: string; left_at: string | null; hours: number };
-type Recent = { document_id: number; reference_number: string; tracking_number: string | null; title: string; type: string | null; due_date: string | null };
+/** A document to follow up: approaching its deadline, due today or overdue (DocumentLookupController::followUp) */
+type FollowUp = {
+    document_id: number;
+    reference_number: string;
+    tracking_number: string | null;
+    title: string;
+    type: string | null;
+    due_date: string | null;
+    status: 'approaching' | 'due' | 'overdue';
+    remaining_days: number;
+    overdue_days: number;
+    holder: string | null;
+};
 type Doc = {
     document_id: number;
     reference_number: string;
@@ -26,7 +38,7 @@ type Doc = {
     mayoral: { status: string; due_date: string | null; days_left: number | null } | null;
 };
 
-type Props = { document: Doc | null; days?: Day[]; offices?: Hop[]; query: string; notFound: boolean; internal?: boolean; recent: Recent[] };
+type Props = { document: Doc | null; days?: Day[]; offices?: Hop[]; query: string; notFound: boolean; internal?: boolean; followUp?: FollowUp[] };
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -53,6 +65,17 @@ const STATUS_TEXT: Record<string, string> = {
     completed: 'Closed',
 };
 
+function standing(r: FollowUp): { text: string; className: string } {
+    if (r.status === 'overdue') {
+        return { text: `Overdue ${r.overdue_days} day${r.overdue_days === 1 ? '' : 's'}`, className: 'border-red-200 bg-red-50 text-red-700' };
+    }
+    if (r.status === 'due') {
+        return { text: 'Due today', className: 'border-orange-200 bg-orange-50 text-orange-700' };
+    }
+
+    return { text: `${r.remaining_days} day${r.remaining_days === 1 ? '' : 's'} left`, className: 'border-amber-200 bg-amber-50 text-amber-800' };
+}
+
 function cellClass(d: Day): string {
     if (d.kind === 'filed') return 'border-slate-700 bg-slate-800 text-white';
     if (d.kind === 'holiday') return 'border-violet-200 bg-violet-50 text-violet-800';
@@ -63,7 +86,7 @@ function cellClass(d: Day): string {
 }
 
 /** Receiving → ARTA Timeline of a document (or the search to find one) */
-export default function ArtaTimeline({ document: doc, days = [], offices = [], query, notFound, internal = false, recent }: Props) {
+export default function ArtaTimeline({ document: doc, days = [], offices = [], query, notFound, internal = false, followUp = [] }: Props) {
     const [q, setQ] = useState(query);
     const search = (e: React.FormEvent) => {
         e.preventDefault();
@@ -114,22 +137,46 @@ export default function ArtaTimeline({ document: doc, days = [], offices = [], q
                             </p>
                         )}
                         <section className="rounded-lg border border-slate-200 bg-white">
-                            <h2 className="border-b border-slate-200 px-5 py-3.5 text-[15px] font-semibold text-slate-900">In process — nearest deadline first</h2>
-                            {recent.length === 0 ? (
-                                <p className="p-5 text-sm text-slate-500">No document is in process.</p>
+                            <h2 className="flex items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 text-[15px] font-semibold text-slate-900">
+                                Near the deadline or overdue
+                                <span className="text-[13px] font-normal text-slate-500">{followUp.length} document{followUp.length === 1 ? '' : 's'}</span>
+                            </h2>
+                            {followUp.length === 0 ? (
+                                <p className="p-5 text-sm text-slate-500">No document is near its deadline or overdue.</p>
                             ) : (
                                 <ul className="divide-y divide-slate-100">
-                                    {recent.map(r => (
-                                        <li key={r.document_id}>
-                                            <Link href={`/receiving/documents/${r.document_id}/arta-timeline`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 hover:bg-slate-50">
-                                                <span className="min-w-0">
-                                                    <span className="font-mono text-[13px] font-semibold text-slate-700">{r.tracking_number || r.reference_number}</span>
-                                                    <span className="ml-2 text-[13px] text-slate-600">{r.title}</span>
-                                                </span>
-                                                <span className="text-[12px] text-slate-500">{r.type} · due {day(r.due_date)}</span>
-                                            </Link>
-                                        </li>
-                                    ))}
+                                    {followUp.map(r => {
+                                        const badge = standing(r);
+
+                                        return (
+                                            <li key={r.document_id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-mono text-[13px] font-semibold text-slate-700">{r.tracking_number || r.reference_number}</span>
+                                                        <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium ${badge.className}`}>{badge.text}</span>
+                                                    </div>
+                                                    <p className="mt-0.5 truncate text-[13px] text-slate-700" title={r.title}>{r.title}</p>
+                                                    <p className="text-[12px] text-slate-500">
+                                                        {[r.type, `due ${day(r.due_date)}`, r.holder ? `with ${r.holder}` : null].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    <Link
+                                                        href={`/receiving/documents/${r.document_id}`}
+                                                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0066cc] px-3 py-1.5 text-[13px] font-medium text-white hover:bg-[#005bb5]"
+                                                    >
+                                                        <FileText className="h-3.5 w-3.5" /> View Document
+                                                    </Link>
+                                                    <Link
+                                                        href={`/receiving/documents/${r.document_id}/arta-timeline`}
+                                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                                                    >
+                                                        <CalendarClock className="h-3.5 w-3.5" /> Timeline
+                                                    </Link>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             )}
                         </section>
@@ -146,7 +193,7 @@ export default function ArtaTimeline({ document: doc, days = [], offices = [], q
                                     <p className="mt-0.5 text-[13px] text-slate-500">{[doc.type, doc.office].filter(Boolean).join(' · ')}</p>
                                 </div>
                                 <Link href={`/receiving/documents/${doc.document_id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
-                                    <ArrowLeft className="h-4 w-4" /> Back to Document
+                                    <FileText className="h-4 w-4" /> View Document
                                 </Link>
                             </div>
                             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 p-5 sm:grid-cols-3 lg:grid-cols-6">

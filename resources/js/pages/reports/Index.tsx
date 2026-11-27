@@ -99,7 +99,8 @@ export interface ActivityLog {
     userRole: string;
     department: string;
     documentRef: string;
-    ipAddress: string;
+    /** Only sent to the Admin */
+    ipAddress: string | null;
     description: string | null;
 }
 
@@ -199,11 +200,13 @@ export default function ReportsIndex({
                 log.userRole.toLowerCase().includes(query) ||
                 log.department.toLowerCase().includes(query) ||
                 log.documentRef.toLowerCase().includes(query) ||
-                log.ipAddress.toLowerCase().includes(query) ||
+                (log.ipAddress || '').toLowerCase().includes(query) ||
                 (log.description && log.description.toLowerCase().includes(query))
             );
         });
     }, [activityLogs, activitySearch, activityActionFilter]);
+    // Network addresses reach the Admin only (ReportService), so the column shows only when they are there
+    const showIp = activityLogs.some((log) => Boolean(log.ipAddress));
 
     const activityCounts = useMemo(() => {
         let workflowCount = 0;
@@ -279,10 +282,10 @@ export default function ReportsIndex({
 
             // Section 4: Activity Logs
             csvContent += `=== 4. AUDIT & ACTIVITY LOGS ===\n`;
-            csvContent += `Timestamp,Action,User,Role,Department,Document Reference,IP Address,Description\n`;
+            csvContent += `Timestamp,Action,User,Role,Department,Document Reference,${showIp ? 'IP Address,' : ''}Description\n`;
             activityLogs.forEach((log) => {
                 const desc = (log.description || '').replace(/"/g, '""');
-                csvContent += `"${log.timestamp}","${log.action}","${log.userName}","${log.userRole}","${log.department}","${log.documentRef}","${log.ipAddress}","${desc}"\n`;
+                csvContent += `"${log.timestamp}","${log.action}","${log.userName}","${log.userRole}","${log.department}","${log.documentRef}",${showIp ? `"${log.ipAddress || ''}",` : ''}"${desc}"\n`;
             });
 
             // Trigger file download
@@ -762,7 +765,7 @@ export default function ReportsIndex({
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Role</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Department</th>
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Document Ref</th>
-                                    <th className="px-4 py-3 text-left font-mono text-[13px] font-normal text-slate-600">IP Address</th>
+                                    {showIp && <th className="px-4 py-3 text-left font-mono text-[13px] font-normal text-slate-600">IP Address</th>}
                                     <th className="px-4 py-3 text-left text-[14px] font-normal text-slate-600">Description</th>
                                     <th className="px-4 py-3 text-right text-[14px] font-normal text-slate-600">Actions</th>
                                 </tr>
@@ -811,9 +814,11 @@ export default function ReportsIndex({
                                                 <td className="px-4 py-3 font-mono text-[13px] font-normal text-[#0066cc] whitespace-nowrap">
                                                     {log.documentRef}
                                                 </td>
-                                                <td className="px-4 py-3 font-mono text-[13px] font-normal text-slate-400 whitespace-nowrap">
-                                                    {log.ipAddress}
-                                                </td>
+                                                {showIp && (
+                                                    <td className="px-4 py-3 font-mono text-[13px] font-normal text-slate-400 whitespace-nowrap">
+                                                        {log.ipAddress}
+                                                    </td>
+                                                )}
                                                 <td className="px-4 py-3 text-[13px] font-normal text-slate-600 truncate max-w-[200px]" title={log.description || ''}>
                                                     {log.description || '—'}
                                                 </td>
@@ -834,7 +839,7 @@ export default function ReportsIndex({
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan={9} className="py-8 text-center text-slate-400 text-[13px] font-normal">
+                                        <td colSpan={showIp ? 9 : 8} className="py-8 text-center text-slate-400 text-[13px] font-normal">
                                             No activity logs found matching your filters.
                                         </td>
                                     </tr>
@@ -981,7 +986,7 @@ export default function ReportsIndex({
                                         <th className="p-1">User / Role</th>
                                         <th className="p-1">Department</th>
                                         <th className="p-1">Doc Ref</th>
-                                        <th className="p-1">IP</th>
+                                        {showIp && <th className="p-1">IP</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -992,7 +997,7 @@ export default function ReportsIndex({
                                             <td className="p-1">{log.userName} ({log.userRole})</td>
                                             <td className="p-1">{log.department}</td>
                                             <td className="p-1 font-mono text-blue-700">{log.documentRef}</td>
-                                            <td className="p-1 font-mono text-slate-500">{log.ipAddress}</td>
+                                            {showIp && <td className="p-1 font-mono text-slate-500">{log.ipAddress}</td>}
                                         </tr>
                                     ))}
                                 </tbody>

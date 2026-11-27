@@ -11,7 +11,6 @@ export type DocumentVersion = {
     file_path: string;
     file_name: string;
     file_size: number | null;
-    file_hash: string | null;
     reason: string;
     created_by: string;
     created_at: string | null;

@@ -85,7 +85,7 @@ class SignatureService implements SignatureServiceInterface
                 description: "Registered signature of {$actor->name}" . ($role ? " ({$role})" : '')
                     . ($signingFor ? " signing for {$signingFor->name}" : '')
                     . ' stamped on the document' . ($revision && $revision->version_number > 1 ? " (Version {$revision->version_number})" : '')
-                    . " — signature {$signed} of {$total}. SHA-256 " . substr($hash, 0, 16) . '…',
+                    . " — signature {$signed} of {$total}.",
                 actor: $actor,
                 ipAddress: $ipAddress
             );
@@ -125,13 +125,12 @@ class SignatureService implements SignatureServiceInterface
         }
 
         $path = $file->store('documents/signed', Document::FILE_DISK);
-        $fileHash = hash_file('sha256', Storage::disk(Document::FILE_DISK)->path($path));
         $final = $signatureCount >= $total;
 
         try {
             // The copy carrying the most signatures is kept: several open browsers may build the same copy at
             // the same moment, and an older copy never replaces a newer one
-            $replaced = DB::transaction(function () use ($document, $path, $fileHash, $actor, $ipAddress, $signatureCount, $total, $final, $version) {
+            $replaced = DB::transaction(function () use ($document, $path, $actor, $ipAddress, $signatureCount, $total, $final, $version) {
                 $locked = Document::whereKey($document->document_id)->lockForUpdate()->first();
                 // Checked under the same lock a new version takes: the copy must be built from the current
                 // version and carry only signatures made on it (a new version clears them)
@@ -155,8 +154,7 @@ class SignatureService implements SignatureServiceInterface
                     action: $final ? 'Final Signed Copy Generated' : 'Signed Copy Updated',
                     description: ($final
                         ? "Final copy with all {$total} signatures stamped was attached to the document."
-                        : "Copy with {$signatureCount} of {$total} signatures stamped was attached to the document.")
-                        . ' SHA-256 ' . substr($fileHash, 0, 16) . '…',
+                        : "Copy with {$signatureCount} of {$total} signatures stamped was attached to the document."),
                     actor: $actor,
                     ipAddress: $ipAddress
                 );

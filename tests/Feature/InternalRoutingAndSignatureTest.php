@@ -124,7 +124,7 @@ class InternalRoutingAndSignatureTest extends TestCase
             ->where('document', null)->where('internal', true));
         $this->get("/receiving/documents/{$doc->document_id}/arta-timeline")->assertInertia(fn (AssertableInertia $page) => $page
             ->where('document', null)->where('internal', true)
-            ->where('recent', fn ($recent) => collect($recent)->doesntContain('document_id', $doc->document_id)));
+            ->where('followUp', fn ($list) => collect($list)->doesntContain('document_id', $doc->document_id)));
 
         // Only the holder acts on it
         $this->post("/documents/{$doc->document_id}/accept")->assertForbidden();

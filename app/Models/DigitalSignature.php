@@ -32,6 +32,9 @@ class DigitalSignature extends Model
         'signed_at',
     ];
 
+    /** The integrity hash and the signer's network address stay on the server; pages only show that it is signed */
+    protected $hidden = ['signature_hash', 'ip_address'];
+
     protected $casts = [
         'signed_at' => 'datetime',
         'page'      => 'integer',

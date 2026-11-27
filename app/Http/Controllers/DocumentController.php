@@ -463,16 +463,23 @@ class DocumentController extends Controller
         }
 
         $currentVersion = $document->currentVersionNumber();
+        // A paper copy from the Archived page: the browser prints PDFs and images; Word files are downloaded to print
+        $printing = $request->input('purpose') === 'print';
+        $printable = in_array(strtolower(pathinfo($storedPath, PATHINFO_EXTENSION)), ['pdf', 'png', 'jpg', 'jpeg'], true);
+        $what = match (true) {
+            $revision !== null   => $signedCopy ? "Signed copy of Version {$revision->version_number}" : "Version {$revision->version_number} ({$revision->file_name})",
+            $signedCopy          => 'Final signed copy',
+            $attachment !== null => "Attached file {$attachment->file_name}",
+            $currentVersion > 1  => "Document (Version {$currentVersion})",
+            default              => 'Original document',
+        };
         app(AuditTrailServiceInterface::class)->logDocumentAction(
             document: $document,
-            action: 'Exported',
-            description: match (true) {
-                $revision !== null   => ($signedCopy ? "Signed copy of Version {$revision->version_number}" : "Version {$revision->version_number} ({$revision->file_name})")
-                    . ' downloaded after password verification',
-                $signedCopy          => 'Final signed copy downloaded after password verification',
-                $attachment !== null => "Attached file {$attachment->file_name} downloaded after password verification",
-                $currentVersion > 1  => "Document (Version {$currentVersion}) exported after password verification",
-                default              => 'Original document exported after password verification',
+            action: $printing ? 'Printed' : 'Exported',
+            description: $what . match (true) {
+                $printing && $printable => ' printed after PIN verification',
+                $printing               => ' downloaded for printing after PIN verification',
+                default                 => ' downloaded after PIN verification',
             },
             actor: $user,
             ipAddress: $request->ip()
