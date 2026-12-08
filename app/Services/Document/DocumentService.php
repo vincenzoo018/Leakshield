@@ -175,7 +175,7 @@ class DocumentService implements DocumentServiceInterface
                         WHEN role_id = 6 THEN 3 
                         WHEN role_id = 5 THEN 4 
                         ELSE 5 END")
-                    ->first() ?? User::where('department_id', $currentHolderDeptId)->first();
+                    ->first() ?? User::where('department_id', $currentHolderDeptId)->handlesDocuments()->first();
                 $currentHolderId = $targetUser?->id;
             }
             $destinationDeptId = null;

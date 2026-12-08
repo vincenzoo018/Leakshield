@@ -115,7 +115,7 @@ class DocumentWorkflowService
                 
                 $deptUser = User::where('department_id', $dept->department_id)
                     ->whereHas('role', fn($q) => $q->whereIn('role_name', ['Department Head', 'Mayor', 'Receiving Clerk', 'HR']))
-                    ->first() ?? User::where('department_id', $dept->department_id)->first();
+                    ->first() ?? User::where('department_id', $dept->department_id)->handlesDocuments()->first();
                     
                 if ($deptUser) {
                     $targetUserId = $deptUser->id;
@@ -150,7 +150,7 @@ class DocumentWorkflowService
             }
         }
 
-        return $staff->first(fn (User $u) => !in_array($u->role?->role_name, ['Receiving Clerk', 'Admin'], true));
+        return $staff->first(fn (User $u) => !in_array($u->role?->role_name, ['Receiving Clerk', 'Admin', ...User::NON_DOCUMENT_ROLES], true));
     }
 
     /**

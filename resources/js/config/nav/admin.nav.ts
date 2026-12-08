@@ -12,6 +12,7 @@ import {
     Users,
     FileCode2,
     Settings2,
+    ShieldHalf,
 } from 'lucide-react';
 import type { NavItem } from '@/types';
 
@@ -31,4 +32,6 @@ export const adminNav: NavItem[] = [
     { title: 'Document Templates', href: '/admin/templates', icon: FileCode2 },
     // Document types (Citizen's Charter days) and the Holiday Calendar
     { title: 'System Configuration', href: '/admin/system', icon: Settings2 },
+    // LeakShield: Data Leak Prevention Monitor (its own sections are tabs inside)
+    { title: 'LeakShield DLP', href: '/leakshield', icon: ShieldHalf },
 ];

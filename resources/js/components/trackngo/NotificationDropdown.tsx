@@ -12,9 +12,18 @@ export interface NotificationCounts {
     escalated: number;
 }
 
+/** Tab and link wording; LeakShield's bell uses Low / Medium / High and "Open alert" */
+export interface NotificationLabels {
+    received?: string;
+    warning?: string;
+    overdue?: string;
+    action?: string;
+}
+
 interface NotificationDropdownProps {
     counts: NotificationCounts;
     items: NotificationItem[];
+    labels?: NotificationLabels | null;
     onMarkAllRead?: () => void;
     onItemClick?: (id: string) => void;
 }
@@ -22,6 +31,7 @@ interface NotificationDropdownProps {
 export function NotificationDropdown({
     counts,
     items,
+    labels,
     onMarkAllRead,
     onItemClick,
 }: NotificationDropdownProps) {
@@ -123,7 +133,7 @@ export function NotificationDropdown({
                                     : 'border-transparent text-slate-500 hover:text-slate-800'
                             )}
                         >
-                            Received ({counts.received})
+                            {labels?.received ?? 'Received'} ({counts.received})
                         </button>
                         <button
                             onClick={() => setActiveTab('warning')}
@@ -134,7 +144,7 @@ export function NotificationDropdown({
                                     : 'border-transparent text-slate-500 hover:text-slate-800'
                             )}
                         >
-                            Warning ({counts.warning})
+                            {labels?.warning ?? 'Warning'} ({counts.warning})
                         </button>
                         <button
                             onClick={() => setActiveTab('overdue')}
@@ -145,7 +155,7 @@ export function NotificationDropdown({
                                     : 'border-transparent text-slate-500 hover:text-slate-800'
                             )}
                         >
-                            Overdue ({counts.overdue})
+                            {labels?.overdue ?? 'Overdue'} ({counts.overdue})
                         </button>
                         {counts.escalated > 0 && (
                             <button
@@ -240,7 +250,7 @@ export function NotificationDropdown({
                                                         isReceipt && 'text-[var(--tng-blue-600)] hover:text-[var(--tng-blue-800)]'
                                                     )}
                                                 >
-                                                    <span>Open Document Details + FSM view</span>
+                                                    <span>{labels?.action ?? 'Open Document Details + FSM view'}</span>
                                                     <ArrowRight className="h-3 w-3" />
                                                 </Link>
                                             </div>

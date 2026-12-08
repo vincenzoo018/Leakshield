@@ -22,11 +22,14 @@ return [
         'Mayor'           => ['documents.create_revision'],
         'Admin'           => ['documents.edit_metadata'],
         'CART'            => [],
+        // LeakShield roles (config/leakshield.php) never handle documents
+        'Data Protection Officer' => [],
+        'Security Analyst'        => [],
     ],
 
     // Roles that may upload a new version only of a document returned to them (the client brought a corrected file)
     'revision_only_when_returned' => ['Receiving Clerk'],
 
     // Every other role handles documents and must have a document PIN (asked before downloads and exports)
-    'pin_exempt_roles' => ['CART'],
+    'pin_exempt_roles' => ['CART', 'Data Protection Officer', 'Security Analyst'],
 ];

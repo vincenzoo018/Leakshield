@@ -33,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 'cart'            => '/cart',
                 'receiving clerk' => '/receiving',
                 'hr'              => '/hr',
+                // LeakShield roles work only in LeakShield
+                'data protection officer', 'security analyst' => '/leakshield',
                 default           => '/login',
             };
         });
@@ -40,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role'     => CheckRole::class,
             'not-role' => DenyRole::class,
+            // LeakShield RBAC: leakshield:view, leakshield:scan, leakshield:rules.manage, ...
+            'leakshield' => \App\Http\Middleware\EnsureLeakShieldPermission::class,
             // Deactivated / role-less accounts are signed out on their next request
             'active'   => \App\Http\Middleware\EnsureActiveAccount::class,
         ]);

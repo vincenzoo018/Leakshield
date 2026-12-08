@@ -28,6 +28,7 @@ class LoginResponse implements LoginResponseContract
             'cart'            => '/cart',
             'receiving clerk' => '/receiving',
             'hr'              => '/hr',
+            'data protection officer', 'security analyst' => '/leakshield',
             default           => '/login',
         };
 

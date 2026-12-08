@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-export type LiveUpdateKey = 'documents' | 'trail' | 'comments' | 'attachments' | 'notifications';
+export type LiveUpdateKey = 'documents' | 'trail' | 'comments' | 'attachments' | 'notifications' | 'leakshield';
 
 const INTERVAL_MS = 15_000;
 

@@ -1,5 +1,6 @@
 // ── User Roles ──────────────────────────────────────────────────────
-export type UserRole = 'admin' | 'mayor' | 'department_head' | 'receiving' | 'cart' | 'hr' | 'client';
+// dpo / analyst: LeakShield (Data Leak Prevention Monitor) roles
+export type UserRole = 'admin' | 'mayor' | 'department_head' | 'receiving' | 'cart' | 'hr' | 'dpo' | 'analyst' | 'client';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
     admin: 'System Administrator',
@@ -8,6 +9,8 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     receiving: 'Receiving Office',
     cart: 'CART Personnel',
     hr: 'Human Resources',
+    dpo: 'Data Protection Officer',
+    analyst: 'Security Analyst',
     client: 'Client',
 };
 
@@ -234,7 +237,8 @@ export type EmailNotification = {
     id: number;
     document_ref: string | null;
     notification_type: string;
-    recipient_type: 'staff' | 'applicant' | 'test';
+    // dlp: a LeakShield alert recipient
+    recipient_type: 'staff' | 'applicant' | 'test' | 'dlp';
     recipient_name: string;
     recipient_email: string;
     subject: string;

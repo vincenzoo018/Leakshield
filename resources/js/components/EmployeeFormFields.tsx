@@ -31,7 +31,8 @@ type Props = {
 };
 
 /** Roles that only monitor documents (CART) need no document PIN; mirrors config/document_permissions.php */
-const PIN_EXEMPT_ROLES = ['CART'];
+// Mirrors config/document_permissions.php pin_exempt_roles (roles that never handle documents)
+const PIN_EXEMPT_ROLES = ['CART', 'Data Protection Officer', 'Security Analyst'];
 
 export function roleNeedsPin(roles: any[], roleId: string | number): boolean {
     const role = roles.find(r => String(r.role_id) === String(roleId));

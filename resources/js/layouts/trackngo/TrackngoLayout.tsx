@@ -19,6 +19,7 @@ import { departmentHeadNav } from '@/config/nav/departmentHead.nav';
 import { mayorNav } from '@/config/nav/mayor.nav';
 import { cartNav } from '@/config/nav/cart.nav';
 import { hrNav } from '@/config/nav/hr.nav';
+import { analystNav, dpoNav } from '@/config/nav/leakshield.nav';
 import type { NavItem } from '@/types';
 import type { UserRole } from '@/types/trackngo';
 import { ROLE_LABELS } from '@/types/trackngo';
@@ -31,6 +32,9 @@ const NAV_MAP: Record<string, NavItem[]> = {
     mayor: mayorNav,
     cart: cartNav,
     hr: hrNav,
+    // LeakShield (Data Leak Prevention Monitor) roles
+    dpo: dpoNav,
+    analyst: analystNav,
 };
 
 // ── Role avatar colors ──────────────────────────────────────────────
@@ -41,6 +45,8 @@ const ROLE_COLORS: Record<string, string> = {
     mayor: 'bg-amber-600',
     cart: 'bg-rose-600',
     hr: 'bg-teal-600',
+    dpo: 'bg-cyan-700',
+    analyst: 'bg-indigo-600',
 };
 
 const ROLE_INITIALS: Record<string, string> = {
@@ -50,6 +56,8 @@ const ROLE_INITIALS: Record<string, string> = {
     mayor: 'M',
     cart: 'C',
     hr: 'HR',
+    dpo: 'DPO',
+    analyst: 'SA',
 };
 
 type TrackngoLayoutProps = {
@@ -66,7 +74,7 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
     // Infer role from URL for frontend mocking
     const urlSegment = url.split('/')[1] || 'receiving';
     const mappedSegment = urlSegment === 'department-head' ? 'department_head' : urlSegment;
-    const isValidRole = ['admin', 'receiving', 'department_head', 'mayor', 'cart', 'hr'].includes(mappedSegment);
+    const isValidRole = ['admin', 'receiving', 'department_head', 'mayor', 'cart', 'hr', 'dpo', 'analyst'].includes(mappedSegment);
     const inferredRole = isValidRole ? (mappedSegment as UserRole) : 'receiving';
 
     // Pages pass either the role key (department_head) or its URL slug (department-head, from User::roleSlug)
@@ -79,7 +87,9 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
         department_head: 'Engr. John Doe',
         mayor: 'Hon. Mayor',
         cart: 'CART Officer',
-        hr: 'HR Manager'
+        hr: 'HR Manager',
+        dpo: 'Data Protection Officer',
+        analyst: 'Security Analyst',
     };
     const userName = props.auth?.user?.name ?? mockNames[userRole] ?? 'User';
     
@@ -234,8 +244,8 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
             });
             setNotificationData((prev: any) => ({
                 ...prev,
-                // CART counts are unread alerts, so they all clear; other roles keep their live deadline counts
-                counts: typeof prev.counts.active_escalations === 'number'
+                // CART and LeakShield counts are unread alerts, so they all clear; other roles keep their live deadline counts
+                counts: typeof prev.counts.active_escalations === 'number' || prev.labels
                     ? { ...prev.counts, total: 0, received: 0, warning: 0, overdue: 0, escalated: 0 }
                     : { ...prev.counts, received: 0, total: prev.counts.warning + prev.counts.overdue + prev.counts.escalated },
                 items: prev.items.map((it: any) => ({ ...it, is_read: true })),
@@ -264,6 +274,12 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
             return counts.active_escalations > 0
                 ? { text: `${counts.active_escalations}`, color: 'bg-rose-600 text-white', label: `Open overdue notices: ${counts.active_escalations}` }
                 : null;
+        }
+        // Administrator's LeakShield entry: open data-leak alerts
+        if (lowerTitle === 'leakshield dlp') {
+            const open = Number(pageProps.leakshield?.open_alerts ?? 0);
+
+            return open > 0 ? { text: `${open}`, color: 'bg-rose-600 text-white', label: `Open LeakShield alerts: ${open}` } : null;
         }
         if (lowerTitle === 'alerts') {
             return counts.total > 0
@@ -323,6 +339,15 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
         }
         if (href === `/${userRole}` || href === '/admin' || href === '/receiving' || href === '/mayor' || href === '/cart' || href === '/department-head' || href === '/hr') {
             return url === href;
+        }
+        // LeakShield: the Administrator has one "LeakShield DLP" entry for the whole module; the DPO and analysts
+        // have one entry per section, where "Dashboard" (/leakshield) is active only on itself
+        if (href === '/leakshield') {
+            return userRole === 'admin' ? url.startsWith('/leakshield') : url.split('?')[0] === '/leakshield';
+        }
+        // A scanned file's findings belong to Scans
+        if (href === '/leakshield/scans' && url.startsWith('/leakshield/files/')) {
+            return true;
         }
         return url.startsWith(href);
     };
@@ -479,13 +504,17 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--tng-slate-400)]" />
                             <input
                                 type="text"
-                                placeholder="Search by tracking number or keyword..."
+                                placeholder={userRole === 'dpo' || userRole === 'analyst' ? 'Search alerts by file name, path or policy...' : 'Search by tracking number or keyword...'}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={(e) => {
                                     // CART: the header search opens Search Documents
                                     if (e.key === 'Enter' && userRole === 'cart' && searchQuery.trim()) {
                                         router.get('/cart/search', { q: searchQuery.trim() });
+                                    }
+                                    // LeakShield roles: the header search looks through every alert
+                                    if (e.key === 'Enter' && (userRole === 'dpo' || userRole === 'analyst') && searchQuery.trim()) {
+                                        router.get('/leakshield/alerts', { status: 'all', search: searchQuery.trim() });
                                     }
                                 }}
                                 className="h-9 w-72 rounded-lg border border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)] pl-9 pr-4 text-sm text-[var(--tng-slate-700)] placeholder:text-[var(--tng-slate-400)] focus:border-[var(--tng-blue-500)] focus:outline-none focus:ring-2 focus:ring-[var(--tng-blue-500)]/20 lg:w-80"
@@ -498,6 +527,7 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                         <NotificationDropdown
                             counts={notificationData.counts}
                             items={notificationData.items}
+                            labels={notificationData.labels}
                             onMarkAllRead={handleMarkAllRead}
                             onItemClick={handleItemClick}
                         />

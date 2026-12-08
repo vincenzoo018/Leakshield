@@ -110,6 +110,8 @@ class DocumentController extends Controller
             'dbUsers'       => \App\Models\User::leftJoin('roles', 'users.role_id', '=', 'roles.role_id')
                 ->leftJoin('departments', 'users.department_id', '=', 'departments.department_id')
                 ->select('users.*', 'roles.role_name', 'departments.department_name')
+                // LeakShield roles are never offered as document recipients
+                ->where(fn ($q) => $q->whereNull('roles.role_name')->orWhereNotIn('roles.role_name', \App\Models\User::NON_DOCUMENT_ROLES))
                 ->get(),
             'dbComments'    => $canView ? $this->commentsQuery($id)->get() : [],
             'dbAttachments' => $canView
@@ -241,6 +243,17 @@ class DocumentController extends Controller
             'destination_id'   => 'required',
             'remarks'          => 'nullable|string',
         ]);
+
+        // LeakShield's DPO and Security Analyst accounts never receive documents
+        $leakShieldTarget = match ($request->input('destination_type')) {
+            'user'  => \App\Models\User::whereKey($request->input('destination_id'))
+                ->whereHas('role', fn ($q) => $q->whereIn('role_name', \App\Models\User::NON_DOCUMENT_ROLES))->exists(),
+            'role'  => \App\Models\Role::whereKey($request->input('destination_id'))->whereIn('role_name', \App\Models\User::NON_DOCUMENT_ROLES)->exists(),
+            default => false,
+        };
+        if ($leakShieldTarget) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['destination_id' => 'LeakShield accounts (Data Protection Officer, Security Analyst) do not receive documents.']);
+        }
 
         $actor = $request->user() ?: auth()->user();
         $stamps = $this->signatureDue((int) $id, $actor);

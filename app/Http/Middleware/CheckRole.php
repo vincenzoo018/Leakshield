@@ -43,6 +43,8 @@ class CheckRole
             'cart'            => '/cart',
             'receiving clerk' => '/receiving',
             'hr'              => '/hr',
+            // LeakShield roles work only in LeakShield
+            'data protection officer', 'security analyst' => '/leakshield',
             default           => '/login',
         };
     }

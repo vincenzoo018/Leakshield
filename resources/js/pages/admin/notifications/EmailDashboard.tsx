@@ -48,6 +48,7 @@ const TYPE_LABELS: Record<string, string> = {
     // Sent before automatic approval was removed (Nov 2026)
     deemed_approved: 'Automatic approval (discontinued)',
     arta_escalation: 'Overdue notice',
+    leakshield_alert: 'LeakShield alert',
     test: 'Test',
 };
 
@@ -55,6 +56,7 @@ const RECIPIENT_LABELS: Record<EmailNotification['recipient_type'], string> = {
     staff: 'Staff',
     applicant: 'Applicant',
     test: 'Test',
+    dlp: 'LeakShield recipient',
 };
 
 function statusClass(status: string): string {

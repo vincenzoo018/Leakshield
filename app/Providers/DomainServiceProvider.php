@@ -37,6 +37,9 @@ class DomainServiceProvider extends ServiceProvider
 
         // QR Code Traceability
         \App\Contracts\QrCodeServiceInterface::class                 => \App\Services\QrCode\QrCodeService::class,
+
+        // LeakShield: sensitive-data detection with Microsoft Presidio (leakshield/scan.py)
+        \App\Contracts\LeakShield\DetectionEngine::class             => \App\Services\LeakShield\PresidioEngine::class,
     ];
 
     /**

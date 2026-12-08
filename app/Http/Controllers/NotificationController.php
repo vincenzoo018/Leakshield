@@ -50,8 +50,12 @@ class NotificationController extends Controller
         $user = $request->user();
         if ($user && $user->hasRole('CART')) {
             \App\Services\Cart\CartAlerts::markAllRead();
+        } elseif ($user && \App\Services\LeakShield\LeakShieldAccess::isLeakShieldRole($user)) {
+            \App\Services\LeakShield\LeakShieldBell::markAllRead($user);
         } elseif ($user) {
             SystemNotification::where('is_read', false)
+                // LeakShield alerts belong to the DPO's and the analysts' bells only
+                ->where('type', '!=', \App\Services\LeakShield\LeakShieldBell::TYPE)
                 ->where(function ($q) use ($user) {
                     $q->where('user_id', $user->id)
                       ->orWhere('target_department_id', $user->department_id)

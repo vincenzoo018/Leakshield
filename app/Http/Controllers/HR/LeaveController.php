@@ -69,7 +69,7 @@ class LeaveController extends Controller
                 // The Mayor and Department Heads may get an Officer-in-Charge while on leave
                 'needs_oic'  => in_array($u->role?->role_name, OicService::COVERABLE_ROLES, true),
             ])->values(),
-            'officers'   => $people->reject(fn (User $u) => in_array($u->role?->role_name, ['CART', 'Receiving Clerk'], true))
+            'officers'   => $people->reject(fn (User $u) => in_array($u->role?->role_name, ['CART', 'Receiving Clerk', 'Data Protection Officer', 'Security Analyst'], true))
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->role?->role_name, 'department' => $u->department?->department_name, 'has_signature' => !empty($u->signature)])
                 ->values(),
             'leaveTypes' => LeaveRequest::TYPES,

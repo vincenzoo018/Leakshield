@@ -135,7 +135,7 @@ class OicService
         if ((int) $official->id === (int) $officer->id) {
             throw ValidationException::withMessages(['designated_user_id' => 'The Officer-in-Charge must be a different person.']);
         }
-        if (!$officer->is_active || in_array($officer->role?->role_name, ['CART', 'Receiving Clerk'], true)) {
+        if (!$officer->is_active || in_array($officer->role?->role_name, ['CART', 'Receiving Clerk', 'Data Protection Officer', 'Security Analyst'], true)) {
             throw ValidationException::withMessages(['designated_user_id' => 'Choose an active official (not a CART or Receiving Clerk account) as Officer-in-Charge.']);
         }
         if (empty($officer->signature)) {

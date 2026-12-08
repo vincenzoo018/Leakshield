@@ -91,6 +91,8 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
             'teamInvitation' => $this->teamInvitation($request),
             'turnstileSiteKey' => app(Turnstile::class)->siteKey(),
+            // LeakShield demo accounts, listed until their passwords are changed (never in production)
+            'demoAccounts' => \App\Services\LeakShield\DemoAccounts::forLoginPage(),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [

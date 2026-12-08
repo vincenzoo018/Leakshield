@@ -80,6 +80,11 @@ class ProfileController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
+        // LeakShield accounts: recorded in LeakShield's audit log (a demo account also leaves the login page now)
+        if (\App\Services\LeakShield\LeakShieldAccess::canView($request->user())) {
+            app(\App\Services\LeakShield\AuditLogger::class)->log('password_changed', 'Password changed by the account holder');
+        }
+
         return back()->with('status', 'password-updated');
     }
 

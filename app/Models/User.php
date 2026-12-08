@@ -41,6 +41,15 @@ class User extends Authenticatable implements PasskeyUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasTeams, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
+    /** LeakShield roles: they monitor files for data leaks and never receive or hold documents */
+    public const NON_DOCUMENT_ROLES = ['Data Protection Officer', 'Security Analyst'];
+
+    /** Accounts that may receive documents (everyone except the LeakShield roles) */
+    public function scopeHandlesDocuments($query)
+    {
+        return $query->whereDoesntHave('role', fn ($q) => $q->whereIn('role_name', self::NON_DOCUMENT_ROLES));
+    }
+
     /**
      * The attributes that should be appended to the model's array form.
      *
@@ -125,6 +134,7 @@ class User extends Authenticatable implements PasskeyUser
             'department head' => 'department-head',
             'mayor'           => 'mayor',
             'hr'              => 'hr',
+            'data protection officer', 'security analyst' => 'leakshield',
             default           => $default,
         };
     }

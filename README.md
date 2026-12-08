@@ -103,6 +103,47 @@ is looked at. It **fails closed**: without keys, or when Cloudflare cannot be re
 3. `php artisan config:clear`. The server must reach `https://challenges.cloudflare.com` (and so must the
    browsers); failures are written to `storage/logs/laravel.log`.
 
+## LeakShield: Data Leak Prevention Monitor
+
+LeakShield is the **LeakShield DLP** tab. It scans administrator-approved folders for sensitive personal data with
+**Microsoft Presidio** (Analyzer + Anonymizer, spaCy NER, custom recognizers for TIN, SSS, PhilHealth, Pag-IBIG, PhilSys,
+student IDs and PH mobile numbers, Luhn-checked card numbers and secrets). It masks every finding before anything is
+stored, raises Low / Medium / High alerts when a file matches a data protection policy, and keeps a metadata-only audit
+log: file name, path, SHA-256, rule, count and time. It only reads files; it never moves, changes or deletes them.
+
+| Role | Account (demo) | In LeakShield |
+|---|---|---|
+| Administrator | `admin@mati.com` | Approved folders and file types, alert recipients, settings, audit log (one sidebar entry, sections as tabs) |
+| Data Protection Officer | `dpo@mati.com` | Detection rules and policy thresholds (define + approve), resolve alerts, audit log, compliance reports |
+| Security Analyst | `analyst@mati.com` | Run scans, investigate alerts (Valid / False positive), scan history, masked reports |
+
+All demo passwords are `password123`. The DPO and the Security Analyst work only in LeakShield and never receive documents.
+Permissions are in `config/leakshield.php` and are checked on every request.
+
+**Setup** (Python 3.10–3.12):
+
+```bash
+python -m venv leakshield/.venv
+leakshield/.venv/Scripts/python -m pip install -r leakshield/requirements.txt    # macOS/Linux: leakshield/.venv/bin/python
+leakshield/.venv/Scripts/python -m spacy download en_core_web_sm
+php artisan migrate                                  # LeakShield tables, roles, detection rules, default policies
+php artisan db:seed --class=LeakShieldSeeder         # DPO / analyst accounts, 4 demo folders, alert recipients
+php artisan leakshield:samples                       # synthetic (Faker) test files in storage/app/leakshield/approved
+php artisan leakshield:health                        # checks Python, Presidio and the spaCy model
+```
+
+Then sign in as the analyst and press **Run scan** (or `php artisan leakshield:scan`). Folders with an hourly / daily /
+weekly schedule are scanned by the scheduler (`php artisan schedule:work`). Scan only synthetic test data, never real
+personal records. Folders can be approved only inside `LEAKSHIELD_ALLOWED_ROOTS` (default `storage/app/leakshield`).
+Alert emails go through TrackNGo's email queue (they need `TRACKNGO_EMAIL_ENABLED=true`). Engine tests:
+`cd leakshield && .venv/Scripts/python -m pytest`.
+
+LeakShield keeps its metadata (scans, masked findings, alerts, rules, audit log) in TrackNGo's own MySQL database, in the
+`leakshield_*` tables; view them with HeidiSQL or phpMyAdmin. `php artisan leakshield:database` shows the row counts.
+Backups (Settings → Back up now, and daily at 1:00 AM) are JSON copies of those tables in
+`storage/app/leakshield/backups`; masked weekly reports are saved in `storage/app/leakshield/reports`. Optional: set
+`LEAKSHIELD_DB_CONNECTION=leakshield` (and enable `pdo_sqlite`) to keep them in a separate SQLite file instead.
+
 ## Tests and CI
 
 ```bash

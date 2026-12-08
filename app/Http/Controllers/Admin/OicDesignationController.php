@@ -54,7 +54,7 @@ class OicDesignationController extends Controller
             // The absent official: the Mayor or a Department Head
             'officials'    => $people->filter(fn (User $u) => in_array($u->role?->role_name, OicService::COVERABLE_ROLES, true))->map($person)->values(),
             // Who may act for them: any active official who can sign (not CART / Receiving Clerk)
-            'officers'     => $people->reject(fn (User $u) => in_array($u->role?->role_name, ['CART', 'Receiving Clerk'], true))->map($person)->values(),
+            'officers'     => $people->reject(fn (User $u) => in_array($u->role?->role_name, ['CART', 'Receiving Clerk', 'Data Protection Officer', 'Security Analyst'], true))->map($person)->values(),
             'today'        => $this->oic->today(),
         ]);
     }

@@ -393,6 +393,8 @@ class StoreDocumentRequest extends FormRequest
                 $validator->errors()->add('forward_to_user', 'You cannot send a document to yourself.');
             } elseif ($recipient->hasRole('Receiving Clerk')) {
                 $validator->errors()->add('forward_to_user', 'The Receiving Clerk does not process internal documents; choose the person who should act on it.');
+            } elseif (in_array($recipient->role?->role_name, User::NON_DOCUMENT_ROLES, true)) {
+                $validator->errors()->add('forward_to_user', 'LeakShield accounts (Data Protection Officer, Security Analyst) do not receive documents.');
             }
             return;
         }

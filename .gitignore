@@ -27,3 +27,8 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# LeakShield Python engine: virtual environment and caches (install with leakshield/requirements.txt)
+/leakshield/.venv
+/leakshield/**/__pycache__
+/leakshield/.pytest_cache

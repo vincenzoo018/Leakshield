@@ -242,6 +242,9 @@ class DatabaseSeeder extends Seeder
 
         // ── Seed Documents ────────────────────────────────────────
         $this->seedDocuments();
+
+        // LeakShield (Data Leak Prevention Monitor): DPO and Security Analyst accounts, demo folders, recipients
+        $this->call(LeakShieldSeeder::class);
     }
 
     private function splitName(string $name): array

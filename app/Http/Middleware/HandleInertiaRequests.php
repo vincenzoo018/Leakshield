@@ -45,6 +45,9 @@ class HandleInertiaRequests extends Middleware
             'cart'            => 'cart',
             'receiving clerk' => 'receiving',
             'hr'              => 'hr',
+            // LeakShield (Data Leak Prevention Monitor) roles
+            'data protection officer' => 'dpo',
+            'security analyst'        => 'analyst',
         ];
 
         $userData = null;
@@ -87,6 +90,11 @@ class HandleInertiaRequests extends Middleware
                 'session_token' => $request->session()->get('tng_login_session_token') ?: (string) $request->session()->getId(),
             ],
             'notifications' => $notifications,
+            // LeakShield tab: what this user may do there (null when the role has no LeakShield access)
+            'leakshield' => fn () => $user && \App\Services\LeakShield\LeakShieldAccess::canView($user) ? [
+                'can'         => \App\Services\LeakShield\LeakShieldAccess::permissionsFor($user),
+                'open_alerts' => \App\Models\LeakShield\Alert::where('status', 'open')->count(),
+            ] : null,
             // Effective upload ceiling (PHP ini + app rule) so the client can reject oversized files before posting
             'upload' => [
                 'max_bytes' => \App\Http\Requests\StoreDocumentRequest::maxUploadBytes(),

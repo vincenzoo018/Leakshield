@@ -88,6 +88,8 @@ class DocumentListController extends Controller
                 ->leftJoin('departments', 'users.department_id', '=', 'departments.department_id')
                 ->select('users.*', 'roles.role_name', 'departments.department_name')
                 ->where('users.is_active', true)
+                // LeakShield roles are never offered as document recipients
+                ->where(fn ($q) => $q->whereNull('roles.role_name')->orWhereNotIn('roles.role_name', User::NON_DOCUMENT_ROLES))
                 ->get(),
             // Blank forms offered in the filing form for the chosen document type
             'dbTemplates'     => \App\Models\DocumentTemplate::where('is_active', true)->orderBy('name')->get(['id', 'name', 'type_id', 'file_name']),

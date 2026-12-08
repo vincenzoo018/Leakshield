@@ -11,6 +11,8 @@ interface LoginProps {
     canResetPassword?: boolean;
     /** Cloudflare Turnstile public key; null when the captcha is off */
     turnstileSiteKey?: string | null;
+    /** LeakShield demo accounts, listed until their passwords are changed (never in production) */
+    demoAccounts?: { label: string; email: string; password: string }[];
 }
 
 const inputClass =
@@ -29,7 +31,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
     );
 }
 
-export default function Login({ status, canResetPassword = true, turnstileSiteKey = null }: LoginProps) {
+export default function Login({ status, canResetPassword = true, turnstileSiteKey = null, demoAccounts = [] }: LoginProps) {
     const [showPassword, setShowPassword] = useState(false);
     const captcha = useRef<TurnstileHandle>(null);
     const year = new Date().getFullYear();
@@ -247,6 +249,36 @@ export default function Login({ status, canResetPassword = true, turnstileSiteKe
                                 )}
                             </button>
                         </form>
+
+                        {demoAccounts.length > 0 && (
+                            <section aria-label="Demo accounts" className="mt-6 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                                <p className="border-b border-slate-200 px-3.5 py-2 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
+                                    Demo accounts <span className="font-normal tracking-normal text-slate-500 normal-case">· shown until their passwords are changed</span>
+                                </p>
+                                <ul className="divide-y divide-slate-200">
+                                    {demoAccounts.map((account) => (
+                                        <li key={account.email} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                                            <div className="min-w-0">
+                                                <p className="text-[13px] font-semibold text-slate-800">{account.label}</p>
+                                                <p className="truncate text-[12px] text-slate-500">
+                                                    {account.email} / {account.password}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setData((d) => ({ ...d, email: account.email, password: account.password }));
+                                                    clearErrors();
+                                                }}
+                                                className="shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-[var(--tng-blue-700)] hover:bg-blue-50"
+                                            >
+                                                Use
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
 
                         <div className="my-7 flex items-center gap-3 text-[12px] font-medium uppercase tracking-wider text-slate-400">
                             <span className="h-px flex-1 bg-slate-200" />

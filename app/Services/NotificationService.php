@@ -77,6 +77,11 @@ class NotificationService
             return CartAlerts::bellPayload();
         }
 
+        // LeakShield's Data Protection Officer and Security Analyst handle no documents: their bell carries DLP alerts
+        if (\App\Services\LeakShield\LeakShieldAccess::isLeakShieldRole($user)) {
+            return \App\Services\LeakShield\LeakShieldBell::payload($user);
+        }
+
         // 1. Fetch active documents using polymorphic strategy
         $strategy = NotificationStrategyFactory::make($user);
         $activeDocs = $strategy->getActiveDocuments($user);
