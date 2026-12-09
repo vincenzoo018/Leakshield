@@ -504,17 +504,13 @@ export default function TrackngoLayout({ children, breadcrumbs, role }: Trackngo
                             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--tng-slate-400)]" />
                             <input
                                 type="text"
-                                placeholder={userRole === 'dpo' || userRole === 'analyst' ? 'Search alerts by file name, path or policy...' : 'Search by tracking number or keyword...'}
+                                placeholder="Search by tracking number or keyword..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={(e) => {
                                     // CART: the header search opens Search Documents
                                     if (e.key === 'Enter' && userRole === 'cart' && searchQuery.trim()) {
                                         router.get('/cart/search', { q: searchQuery.trim() });
-                                    }
-                                    // LeakShield roles: the header search looks through every alert
-                                    if (e.key === 'Enter' && (userRole === 'dpo' || userRole === 'analyst') && searchQuery.trim()) {
-                                        router.get('/leakshield/alerts', { status: 'all', search: searchQuery.trim() });
                                     }
                                 }}
                                 className="h-9 w-72 rounded-lg border border-[var(--tng-slate-200)] bg-[var(--tng-slate-50)] pl-9 pr-4 text-sm text-[var(--tng-slate-700)] placeholder:text-[var(--tng-slate-400)] focus:border-[var(--tng-blue-500)] focus:outline-none focus:ring-2 focus:ring-[var(--tng-blue-500)]/20 lg:w-80"

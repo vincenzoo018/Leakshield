@@ -1,4 +1,4 @@
-import { Activity, Bell, FileBarChart2, FolderLock, LayoutDashboard, ListChecks, Mail, ScanSearch, Settings2, ShieldCheck, UsersRound } from 'lucide-react';
+import { Activity, Bell, FileBarChart2, FolderLock, LayoutDashboard, ListChecks, Mail, ScanSearch, Settings2, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { NavItem } from '@/types';
 
@@ -15,7 +15,6 @@ export const LEAKSHIELD_SECTIONS: LeakShieldSection[] = [
     { title: 'Detection Rules', href: '/leakshield/rules', icon: ListChecks, permission: 'view' },
     { title: 'Policies', href: '/leakshield/policies', icon: ShieldCheck, permission: 'view' },
     { title: 'Reports', href: '/leakshield/reports', icon: FileBarChart2, permission: 'view' },
-    { title: 'Users', href: '/leakshield/users', icon: UsersRound, permission: 'users.manage' },
     { title: 'Approved Folders', href: '/leakshield/folders', icon: FolderLock, permission: 'folders.manage' },
     { title: 'Alert Recipients', href: '/leakshield/recipients', icon: Mail, permission: 'recipients.manage' },
     { title: 'Audit Log', href: '/leakshield/audit-log', icon: Activity, permission: 'audit.view' },

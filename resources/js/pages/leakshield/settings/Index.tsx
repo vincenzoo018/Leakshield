@@ -1,14 +1,11 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Database, Download, FileSpreadsheet, HardDriveDownload, HeartPulse, Loader2, Server, XCircle } from 'lucide-react';
+import { Head, useForm } from '@inertiajs/react';
+import { CheckCircle2, Database, HeartPulse, Loader2, Server, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import LeakShieldLayout from '@/components/leakshield/LeakShieldLayout';
 import { Detail, Field, Toggle, fieldStyles } from '@/components/leakshield/ui';
 import { Panel, buttonStyles, tableStyles } from '@/components/trackngo/cart/CartUi';
 import { formatDateTime } from '@/lib/cart';
 import { csrfHeaders } from '@/lib/csrf';
-import { formatBytes } from '@/lib/leakshield';
-
-type SavedFile = { name: string; size: number; created_at: string };
 
 type Health = {
     ok: boolean;
@@ -24,20 +21,13 @@ type Props = {
         email_alerts_enabled: boolean;
         scheduled_scans_enabled: boolean;
         retention_days: number;
-        backups_enabled: boolean;
-        backups_keep: number;
-        scheduled_reports_enabled: boolean;
     };
     database: {
         connection: string;
         driver: string;
         description: string;
-        uses_sqlite_file: boolean;
-        size_bytes: number | null;
         tables: Record<string, number>;
-        backups: SavedFile[];
     };
-    exports: SavedFile[];
     engine: {
         python: string;
         script: string;
@@ -64,22 +54,14 @@ const PERMISSION_LABELS: Record<string, string> = {
     'settings.manage': 'LeakShield settings',
     'audit.view': 'View the audit log',
     'reports.export': 'Export masked reports (CSV / PDF)',
-    'users.manage': 'Manage user accounts and roles',
 };
 
 const ROLES = ['Admin', 'Data Protection Officer', 'Security Analyst'];
 
-export default function LeakShieldSettings({ settings, engine, limits, roots, email, permissions, database, exports }: Props) {
+export default function LeakShieldSettings({ settings, engine, limits, roots, email, permissions, database }: Props) {
     const form = useForm(settings);
     const [health, setHealth] = useState<Health | null>(engine.health);
     const [checking, setChecking] = useState(false);
-    const [working, setWorking] = useState<'backup' | 'export' | null>(null);
-
-    const runAction = (kind: 'backup' | 'export') => {
-        setWorking(kind);
-        router.post(kind === 'backup' ? '/leakshield/settings/backup' : '/leakshield/settings/export-reports', {}, { preserveScroll: true, onFinish: () => setWorking(null) });
-    };
-
     const check = async () => {
         setChecking(true);
 
@@ -178,23 +160,6 @@ export default function LeakShieldSettings({ settings, engine, limits, roots, em
                         <Field label="Keep scan history for (days)" error={form.errors.retention_days} hint="Older scans and their masked findings are pruned by the scheduler. Alerts and the audit log are kept.">
                             <input type="number" min={7} max={3650} value={form.data.retention_days} onChange={(e) => form.setData('retention_days', Number(e.target.value))} className={fieldStyles.input} />
                         </Field>
-                        <label className="flex items-start justify-between gap-3">
-                            <span>
-                                <span className="block text-[13px] font-medium text-slate-800">Daily backups</span>
-                                <span className="block text-xs text-slate-500">A copy of LeakShield’s tables every night at 1:00 AM (the server is a single point of failure).</span>
-                            </span>
-                            <Toggle checked={form.data.backups_enabled} onChange={(v) => form.setData('backups_enabled', v)} label="Daily backups" />
-                        </label>
-                        <Field label="Backups to keep" error={form.errors.backups_keep} hint="Older backups are removed automatically.">
-                            <input type="number" min={1} max={365} value={form.data.backups_keep} onChange={(e) => form.setData('backups_keep', Number(e.target.value))} className={fieldStyles.input} />
-                        </Field>
-                        <label className="flex items-start justify-between gap-3">
-                            <span>
-                                <span className="block text-[13px] font-medium text-slate-800">Weekly report exports</span>
-                                <span className="block text-xs text-slate-500">Every Monday 6:00 AM, masked CSV reports of the past week are saved on the server.</span>
-                            </span>
-                            <Toggle checked={form.data.scheduled_reports_enabled} onChange={(v) => form.setData('scheduled_reports_enabled', v)} label="Weekly report exports" />
-                        </label>
                         <button type="submit" disabled={form.processing || !form.isDirty} className={buttonStyles.primary}>
                             {form.processing && <Loader2 className="h-4 w-4 animate-spin" />}
                             Save settings
@@ -211,12 +176,10 @@ export default function LeakShieldSettings({ settings, engine, limits, roots, em
                 >
                     <div className="space-y-3 px-4 py-4 sm:px-5">
                         <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900">
-                            <p className="font-medium">{database.uses_sqlite_file ? 'Stored in a separate SQLite file' : 'Stored in TrackNGo’s database'}</p>
+                            <p className="font-medium">Stored in TrackNGo’s database</p>
                             <p className="mt-0.5 font-mono text-xs break-all">{database.description} · leakshield_* tables</p>
                             <p className="mt-1 text-xs">
-                                {database.uses_sqlite_file
-                                    ? `Open it with DB Browser for SQLite to verify that only metadata is kept.${database.size_bytes !== null ? ` Size: ${formatBytes(database.size_bytes)}.` : ''}`
-                                    : 'Open the leakshield_* tables with HeidiSQL or phpMyAdmin (Laragon) to verify that only metadata is kept: names, paths, SHA-256, counts and masked values.'}
+                                Open the leakshield_* tables with HeidiSQL or phpMyAdmin (Laragon) to verify that only metadata is kept: names, paths, SHA-256, counts and masked values.
                             </p>
                         </div>
                         <table className={tableStyles.table}>
@@ -232,36 +195,6 @@ export default function LeakShieldSettings({ settings, engine, limits, roots, em
                     </div>
                 </Panel>
 
-                <Panel
-                    title="Backups and saved reports"
-                    description="Mitigation for the single server: copies of the metadata database and masked weekly reports"
-                    aside={
-                        <span className="flex gap-1.5">
-                            <button type="button" onClick={() => runAction('backup')} disabled={working !== null} className={buttonStyles.secondary}>
-                                {working === 'backup' ? <Loader2 className="h-4 w-4 animate-spin" /> : <HardDriveDownload className="h-4 w-4" />}
-                                Back up now
-                            </button>
-                            <button type="button" onClick={() => runAction('export')} disabled={working !== null} className={buttonStyles.secondary}>
-                                {working === 'export' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-                                Export now
-                            </button>
-                        </span>
-                    }
-                >
-                    <div className="space-y-4 px-4 py-4 sm:px-5">
-                        <SavedList
-                            title={database.uses_sqlite_file ? 'Backups (SQLite copies, metadata only)' : 'Backups (JSON copies of the leakshield_* tables, metadata only)'}
-                            files={database.backups}
-                            href={(n) => `/leakshield/settings/backups/${n}`}
-                            empty="No backup yet."
-                        />
-                        <SavedList title="Saved masked reports" files={exports} href={(n) => `/leakshield/reports/archive/${n}`} empty="No saved report yet." downloadable={false} />
-                        <p className="text-xs text-slate-500">Copy backups to another machine or drive regularly; a backup on the same server does not survive a disk failure.</p>
-                    </div>
-                </Panel>
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-2">
                 <Panel title="Limits" description="Set in .env (LEAKSHIELD_*)">
                     <dl className="grid grid-cols-2 gap-3 px-4 py-4 sm:px-5">
                         <Detail label="Largest file">{limits.max_file_mb} MB</Detail>
@@ -277,7 +210,9 @@ export default function LeakShieldSettings({ settings, engine, limits, roots, em
                         </Detail>
                     </dl>
                 </Panel>
+            </div>
 
+            <div>
                 <Panel title="Role-based access" description="config/leakshield.php; checked on every request">
                     <div className="overflow-x-auto">
                         <table className={tableStyles.table}>
@@ -312,35 +247,5 @@ export default function LeakShieldSettings({ settings, engine, limits, roots, em
                 <Server className="h-3.5 w-3.5" /> LeakShield runs on the TrackNGo server inside the office network; the only outgoing connection it uses is email for alerts.
             </p>
         </LeakShieldLayout>
-    );
-}
-
-function SavedList({ title, files, href, empty, downloadable = true }: { title: string; files: SavedFile[]; href: (name: string) => string; empty: string; downloadable?: boolean }) {
-    return (
-        <div>
-            <p className="mb-1 text-xs font-semibold text-slate-700">{title}</p>
-            {files.length === 0 ? (
-                <p className="text-xs text-slate-500">{empty}</p>
-            ) : (
-                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                    {files.slice(0, 6).map((f) => (
-                        <li key={f.name} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
-                            <span className="min-w-0 truncate font-mono text-slate-700" title={f.name}>
-                                {f.name}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-2 text-slate-500">
-                                {formatBytes(f.size)} · {formatDateTime(f.created_at)}
-                                {downloadable && (
-                                    <a href={href(f.name)} className="rounded p-0.5 text-[#0066cc] hover:bg-blue-50" aria-label={`Download ${f.name}`}>
-                                        <Download className="h-3.5 w-3.5" />
-                                    </a>
-                                )}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {!downloadable && files.length > 0 && <p className="mt-1 text-[11px] text-slate-500">The DPO and the Security Analyst download these from Reports.</p>}
-        </div>
     );
 }

@@ -44,21 +44,6 @@ return [
             'transaction_mode' => 'DEFERRED',
         ],
 
-        // Optional separate database for LeakShield's metadata: one SQLite file that DB Browser for SQLite can open.
-        // Used only with LEAKSHIELD_DB_CONNECTION=leakshield (needs pdo_sqlite); by default LeakShield uses TrackNGo's
-        // own database (see App\Support\LeakShield\LeakShieldDb).
-        'leakshield' => [
-            'driver' => 'sqlite',
-            'database' => env('LEAKSHIELD_DB_DATABASE') ?: database_path('leakshield.sqlite'),
-            'prefix' => '',
-            'foreign_key_constraints' => true,
-            // Scans write while pages read: WAL lets readers continue, busy_timeout waits instead of failing
-            'busy_timeout' => 5000,
-            'journal_mode' => 'wal',
-            'synchronous' => 'normal',
-            'transaction_mode' => 'IMMEDIATE',
-        ],
-
         'mysql' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),

@@ -24,9 +24,6 @@ Schedule::command('email:send-pending')->everyMinute()->withoutOverlapping();
 
 // LeakShield: approved folders with an hourly / daily / weekly schedule are scanned when due; old scan history pruned
 Schedule::command('leakshield:scan --due')->everyFifteenMinutes()->withoutOverlapping(30);
-// LeakShield's server is a single point of failure: daily backups of its metadata database, weekly masked report exports
-Schedule::command('leakshield:backup --scheduled')->dailyAt('01:00')->timezone('Asia/Manila')->withoutOverlapping();
-Schedule::command('leakshield:export-reports --scheduled')->weeklyOn(1, '06:00')->timezone('Asia/Manila')->withoutOverlapping();
 
 // Queued jobs (email sending and its retries), so the scheduler alone is enough; a separate `php artisan queue:work`
 // (or `composer dev`) may run as well, the queue hands each job to one worker only

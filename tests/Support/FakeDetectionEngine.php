@@ -12,13 +12,11 @@ class FakeDetectionEngine implements DetectionEngine
 {
     public array $lastMinScores = [];
     public array $lastContext = [];
-    public array $lastCustom = [];
 
-    public function scan(array $files, array $minScores, array $context = [], array $custom = []): array
+    public function scan(array $files, array $minScores, array $context = []): array
     {
         $this->lastMinScores = $minScores;
         $this->lastContext = $context;
-        $this->lastCustom = $custom;
         $results = [];
 
         foreach ($files as $file) {
@@ -36,12 +34,6 @@ class FakeDetectionEngine implements DetectionEngine
                 }
                 if (isset($minScores['PH_TIN']) && str_contains($line, 'TIN:')) {
                     $hits[] = ['PH_TIN', 'XXX-XXX-789'];
-                }
-                // The DPO's custom pattern rules
-                foreach ($custom as $rule) {
-                    if (isset($minScores[$rule['entity']]) && preg_match('~' . $rule['regex'] . '~', $line)) {
-                        $hits[] = [$rule['entity'], 'XXX-XXXX'];
-                    }
                 }
                 foreach ($hits as [$type, $masked]) {
                     $counts[$type] = ($counts[$type] ?? 0) + 1;

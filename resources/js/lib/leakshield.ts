@@ -20,8 +20,7 @@ export type LeakShieldCan = Record<
     | 'recipients.manage'
     | 'settings.manage'
     | 'audit.view'
-    | 'reports.export'
-    | 'users.manage',
+    | 'reports.export',
     boolean
 >;
 
@@ -156,10 +155,6 @@ export type DetectorRow = {
     context_words: string[];
     supports_context: boolean;
     is_enabled: boolean;
-    is_custom: boolean;
-    pattern: string | null;
-    base_score: number | null;
-    mask_style: 'last4' | 'full' | null;
     updated_by: string | null;
     updated_at: string | null;
 };

@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Schema;
  * LeakShield's tables. Only file and rule metadata: names, paths, SHA-256 hashes, counts, masked values and times.
  * No table has a column for a raw detected value or for file contents.
  *
- * User accounts live in TrackNGo's database, so LeakShield refers to them by id only (no foreign key): the tables
- * can then sit in LeakShield's own SQLite file. Creating is idempotent (a table that exists is left alone).
+ * The tables sit in TrackNGo's database (MySQL) next to TrackNGo's own; LeakShield refers to user accounts by id.
+ * Creating is idempotent (a table that exists is left alone).
  */
 class LeakShieldSchema
 {
@@ -52,7 +52,7 @@ class LeakShieldSchema
             });
         }
 
-        // Detection Rules: one row per entity type the engine detects (built in, or a custom pattern of the DPO)
+        // Detection Rules: one row per entity type the engine detects
         if (!$schema->hasTable('leakshield_detectors')) {
             $schema->create('leakshield_detectors', function (Blueprint $table) use ($userRef) {
                 $table->id();
@@ -67,13 +67,6 @@ class LeakShieldSchema
                 $table->json('context_words')->nullable();
                 $table->boolean('supports_context')->default(false);
                 $table->boolean('is_enabled')->default(true);
-                // Custom pattern rules defined by the DPO (no engine change needed)
-                $table->boolean('is_custom')->default(false);
-                $table->string('pattern', 300)->nullable();
-                $table->decimal('base_score', 3, 2)->nullable();
-                // last4 | full
-                $table->string('mask_style', 10)->nullable();
-                $userRef($table, 'created_by');
                 $userRef($table, 'updated_by');
                 $table->timestamps();
             });
@@ -247,21 +240,6 @@ class LeakShieldSchema
                 $table->text('value')->nullable();
                 $userRef($table, 'updated_by');
                 $table->timestamps();
-            });
-        }
-    }
-
-    /** Columns added after the first release, for databases created before them */
-    public static function upgrade(string $connection): void
-    {
-        $schema = Schema::connection($connection);
-        if ($schema->hasTable('leakshield_detectors') && !$schema->hasColumn('leakshield_detectors', 'is_custom')) {
-            $schema->table('leakshield_detectors', function (Blueprint $table) {
-                $table->boolean('is_custom')->default(false);
-                $table->string('pattern', 300)->nullable();
-                $table->decimal('base_score', 3, 2)->nullable();
-                $table->string('mask_style', 10)->nullable();
-                $table->unsignedBigInteger('created_by')->nullable();
             });
         }
     }

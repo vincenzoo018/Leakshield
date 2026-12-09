@@ -11,7 +11,6 @@ use App\Support\LeakShield\LeakShieldDb;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,43 +31,12 @@ class RuleController extends LeakShieldController
                 ->orderBy('label')->get()->map(fn (Detector $d) => LeakShieldPresenter::detector($d))->values(),
             'categories' => Detector::CATEGORIES,
             'methods'    => Detector::METHODS,
-            'maskStyles' => Detector::MASK_STYLES,
-            // Data types used by policies (a custom rule in use cannot be deleted)
-            'inUse'      => Policy::pluck('entity_types')->flatten()->unique()->values(),
         ]);
-    }
-
-    /** A new custom pattern rule: a new sensitive-data format, configured without changing the engine */
-    public function storeDetector(Request $request): RedirectResponse
-    {
-        $data = $this->validateCustom($request);
-        $detector = Detector::create($data + [
-            'method'           => 'pattern',
-            'is_custom'        => true,
-            'supports_context' => true,
-            'created_by'       => $request->user()->id,
-            'updated_by'       => $request->user()->id,
-        ]);
-        $this->audit->log('detector_created', "Custom detection rule {$detector->label} ({$detector->entity_type}) created" . ($detector->is_enabled ? '' : ' (off)'), ['rule' => $detector->entity_type]);
-
-        return back()->with('success', "Custom rule \"{$detector->label}\" saved. Add {$detector->entity_type} to a policy for it to raise alerts.");
     }
 
     public function updateDetector(Request $request, int $id): RedirectResponse
     {
         $detector = Detector::findOrFail($id);
-
-        if ($detector->is_custom) {
-            $data = $this->validateCustom($request, $detector);
-            $detector->fill($data + ['updated_by' => $request->user()->id]);
-            $changed = array_diff(array_keys($detector->getDirty()), ['updated_by']);
-            $detector->save();
-            if ($changed) {
-                $this->audit->log('detector_updated', "Custom detection rule {$detector->label} ({$detector->entity_type}) updated (" . implode(', ', $changed) . ')', ['rule' => $detector->entity_type]);
-            }
-
-            return back()->with('success', "Custom rule \"{$detector->label}\" saved.");
-        }
 
         $data = $request->validate([
             'is_enabled'      => 'required|boolean',
@@ -102,65 +70,6 @@ class RuleController extends LeakShieldController
         }
 
         return back()->with('success', "Detection rule \"{$detector->label}\" saved.");
-    }
-
-    /** Only custom rules can be deleted, and only while no policy uses them; built-in rules are switched off instead */
-    public function destroyDetector(int $id): RedirectResponse
-    {
-        $detector = Detector::findOrFail($id);
-        if (!$detector->is_custom) {
-            return back()->with('error', 'Built-in detection rules cannot be deleted. Switch it off instead.');
-        }
-        $usedBy = Policy::get()->filter(fn (Policy $p) => in_array($detector->entity_type, (array) $p->entity_types, true))->pluck('name');
-        if ($usedBy->isNotEmpty()) {
-            return back()->with('error', "{$detector->entity_type} is used by: " . $usedBy->join(', ') . '. Remove it from those policies first.');
-        }
-        $label = $detector->label;
-        $type = $detector->entity_type;
-        $detector->delete();
-        $this->audit->log('detector_deleted', "Custom detection rule {$label} ({$type}) deleted", ['rule' => $type]);
-
-        return back()->with('success', "Custom rule \"{$label}\" deleted.");
-    }
-
-    /** @return array<string, mixed> */
-    private function validateCustom(Request $request, ?Detector $detector = null): array
-    {
-        $request->merge(['entity_type' => strtoupper(trim((string) $request->input('entity_type')))]);
-        $data = $request->validate([
-            'entity_type'     => $detector
-                ? ['required', Rule::in([$detector->entity_type])]
-                : ['required', 'string', 'max:40', 'regex:/^[A-Z][A-Z0-9_]{2,39}$/', Rule::unique(LeakShieldDb::table('leakshield_detectors'), 'entity_type')],
-            'label'           => 'required|string|max:80',
-            'description'     => 'nullable|string|max:255',
-            'category'        => 'required|in:' . implode(',', array_keys(Detector::CATEGORIES)),
-            'pattern'         => 'required|string|min:3|max:300',
-            'base_score'      => 'required|numeric|min:0.1|max:1',
-            'min_score'       => 'required|numeric|min:0.1|max:1',
-            'mask_style'      => 'required|in:' . implode(',', array_keys(Detector::MASK_STYLES)),
-            'context_words'   => 'nullable|array|max:15',
-            'context_words.*' => ['string', 'max:30', 'regex:/^[a-z0-9][a-z0-9-]*$/'],
-            'is_enabled'      => 'required|boolean',
-        ], [
-            'entity_type.regex'     => 'Use capital letters, digits and underscores, e.g. EMPLOYEE_NUMBER.',
-            'entity_type.unique'    => 'A detection rule with this code already exists.',
-            'context_words.*.regex' => 'Context words are single lower-case words (letters, digits, hyphen).',
-        ]);
-
-        // The engine runs Python regular expressions; this PCRE check catches the syntax errors both share
-        $compiled = @preg_match('~' . str_replace('~', '\~', $data['pattern']) . '~u', '');
-        if ($compiled === false) {
-            throw ValidationException::withMessages(['pattern' => 'This is not a valid regular expression.']);
-        }
-        if (@preg_match('~' . str_replace('~', '\~', $data['pattern']) . '~u', '') === 1 && @preg_match('~^(?:' . str_replace('~', '\~', $data['pattern']) . ')$~u', '') === 1) {
-            throw ValidationException::withMessages(['pattern' => 'The pattern matches empty text; it must match something.']);
-        }
-
-        $data['min_score'] = round((float) $data['min_score'], 2);
-        $data['base_score'] = round((float) $data['base_score'], 2);
-        $data['context_words'] = array_values(array_unique($data['context_words'] ?? []));
-
-        return $data;
     }
 
     // ── Policies ───────────────────────────────────────────────────────────────────────────────────────────────

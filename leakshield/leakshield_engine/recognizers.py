@@ -1,8 +1,11 @@
-"""Custom Presidio recognizers: Philippine government IDs, mobile numbers, student IDs, birth dates and secrets.
+"""Custom Presidio recognizers for the local formats in the project paper: TIN, SSS, PhilHealth and student ID
+numbers, Philippine mobile numbers, and birth dates.
 
 Formats that also look like ordinary numbers get a low base score. Presidio's context-aware enhancer adds to it when
-a supporting word ("TIN", "SSS", "mobile", "birth") appears just before the match, so a bare number in a report stays
+a supporting word ("TIN", "SSS", "contact", "birth") appears just before the match, so a bare number in a report stays
 below the reporting threshold while "TIN: 123-456-789" is reported (Detection Technique 3: context-aware scoring).
+Email addresses and credit card numbers (with the Luhn check) come from Presidio's built-in recognizers; names,
+locations and dates from spaCy named-entity recognition.
 """
 
 from __future__ import annotations
@@ -46,36 +49,12 @@ DEFINITIONS: dict[str, dict] = {
         ],
         "context": ["philhealth", "phic", "health", "insurance"],
     },
-    "PH_PAGIBIG": {
-        "name": "PhilippinePagIbigRecognizer",
-        "patterns": [
-            ("Pag-IBIG MID (dashed)", _NB + r"\d{4}-\d{4}-\d{4}" + _NA, 0.35),
-        ],
-        "context": ["ibig", "pagibig", "hdmf", "mid"],
-    },
-    "PH_PHILSYS": {
-        "name": "PhilippinePhilSysRecognizer",
-        "patterns": [
-            ("PhilSys PSN (dashed)", _NB + r"\d{4}-\d{4}-\d{4}-\d{4}" + _NA, 0.35),
-            ("PhilSys PSN (spaced)", r"(?<!\d)\d{4} \d{4} \d{4} \d{4}(?!\d)", 0.3),
-        ],
-        "context": ["philsys", "psn", "national", "philid", "pcn"],
-    },
     "PH_MOBILE": {
         "name": "PhilippineMobileRecognizer",
         "patterns": [
             ("PH mobile number", r"(?<![\d+])(?:\+?63[\s-]?|0)9\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)", 0.7),
         ],
         "context": ["mobile", "cell", "contact", "phone", "tel", "sms", "viber"],
-    },
-    "BANK_ACCOUNT": {
-        "name": "BankAccountRecognizer",
-        "patterns": [
-            # 10-16 digits, plain or grouped; only reported with a context word ("Account No.", "bank", "savings")
-            ("Account number (grouped)", _NB + r"\d{4}[- ]\d{4}[- ]\d{2,8}" + _NA, 0.2),
-            ("Account number (digits only)", r"(?<!\d)\d{10,16}(?!\d)", 0.2),
-        ],
-        "context": ["account", "acct", "bank", "savings", "deposit", "atm"],
     },
     "STUDENT_ID": {
         "name": "StudentIdRecognizer",
@@ -93,85 +72,13 @@ DEFINITIONS: dict[str, dict] = {
         ],
         "context": ["birth", "birthday", "dob", "born", "bday"],
     },
-    "PRIVATE_KEY_BLOCK": {
-        "name": "PrivateKeyRecognizer",
-        "patterns": [
-            (
-                "PEM private key header",
-                r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----",
-                0.95,
-            ),
-        ],
-        "context": [],
-    },
-    "PASSWORD_ASSIGNMENT": {
-        "name": "PasswordAssignmentRecognizer",
-        "patterns": [
-            (
-                "Password assignment",
-                # The value must not be a placeholder such as "********" or "xxxx"
-                r"\b(?:password|passwd|pwd|passphrase|db_password|secret_key|client_secret)\b\s*[:=]\s*[\"']?"
-                r"(?![*xX•]{4,})[^\s\"']{4,}",
-                0.75,
-            ),
-        ],
-        "context": [],
-    },
-    "AWS_ACCESS_KEY": {
-        "name": "AwsAccessKeyRecognizer",
-        "patterns": [
-            ("AWS access key id", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0.85),
-        ],
-        "context": ["aws", "access", "key"],
-    },
 }
 
 # Entities found by spaCy named-entity recognition through Presidio's SpacyRecognizer
 NER_ENTITIES = {"PERSON", "LOCATION", "DATE_TIME", "NRP"}
 
-# Broad entities that give way to a specific one covering the same text (e.g. DATE_TIME vs BIRTH_DATE,
-# PHONE_NUMBER vs PH_MOBILE)
-GENERIC_ENTITIES = {"DATE_TIME", "LOCATION", "NRP", "ORGANIZATION", "PHONE_NUMBER"}
-
-
-def build_phone_recognizer():
-    """Presidio's PhoneRecognizer (Google's phonenumbers library) for Philippine numbers, landlines included."""
-    from presidio_analyzer.predefined_recognizers import PhoneRecognizer
-
-    return PhoneRecognizer(
-        supported_regions=("PH",),
-        context=["phone", "tel", "telephone", "landline", "contact", "fax"],
-    )
-
-
-def build_custom_rules(rules: list[dict]) -> tuple[list[PatternRecognizer], list[str]]:
-    """The DPO's own pattern rules (Detection Rules → New custom rule): one recognizer each, built for this scan.
-
-    Returns the recognizers and a warning for every rule that could not be used (e.g. an invalid expression).
-    """
-    import regex
-
-    recognizers, warnings = [], []
-    for rule in rules or []:
-        entity = str(rule.get("entity") or "").strip()
-        expression = str(rule.get("regex") or "")
-        if not entity or not expression:
-            continue
-        try:
-            regex.compile(expression)
-        except regex.error as error:
-            warnings.append(f"{entity}: the pattern is not a valid regular expression ({error}).")
-            continue
-        score = min(1.0, max(0.01, float(rule.get("score") or 0.6)))
-        recognizers.append(
-            PatternRecognizer(
-                supported_entity=entity,
-                name=f"Custom_{entity}",
-                patterns=[Pattern(name=f"{entity} (custom)", regex=expression, score=score)],
-                context=[w.strip().lower() for w in rule.get("context") or [] if w and w.strip()],
-            )
-        )
-    return recognizers, warnings
+# Broad entities that give way to a specific one covering the same text (e.g. DATE_TIME vs BIRTH_DATE)
+GENERIC_ENTITIES = {"DATE_TIME", "LOCATION", "NRP", "ORGANIZATION"}
 
 
 def build_custom_recognizers(context_overrides: dict[str, list[str]] | None = None) -> list[PatternRecognizer]:

@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\LeakShield;
 
-use App\Services\LeakShield\LeakShieldDatabase;
 use App\Services\LeakShield\LeakShieldReports;
 use Illuminate\Http\JsonResponse;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,18 +22,7 @@ class ReportController extends LeakShieldController
             'report'  => $this->reports->build($filters),
             'filters' => $filters,
             'options' => $this->reports->options(),
-            // Weekly masked exports saved on the server by the scheduler
-            'archive' => app(LeakShieldDatabase::class)->exports(),
         ]);
-    }
-
-    public function downloadArchived(Request $request, string $name, LeakShieldDatabase $database): BinaryFileResponse
-    {
-        $path = $database->exportPath($name);
-        abort_unless($path, 404);
-        app(\App\Services\LeakShield\AuditLogger::class)->log('report_exported', "Downloaded the saved masked report {$name}", ['file_name' => $name, 'file_path' => $path], $request->user());
-
-        return response()->download($path, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function export(Request $request): StreamedResponse

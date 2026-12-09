@@ -6,7 +6,7 @@ Creates the four demo folders registered by the LeakShield seeder, shaped after 
 
     intake/    Receiving Office intake (internal)   applicant masterlist, assistance letter, a clean memo
     hr/        City HRMO records (internal)          employee 201 masterlist (gov IDs), payroll PDF with card numbers
-    shared/    Shared drive (shared)                 scholarship list, a renamed copy of the masterlist, IT notes with secrets
+    shared/    Shared drive (shared)                 scholarship list, a renamed copy of the masterlist
     outgoing/  For release (outgoing)                release batch export, a clean public advisory
 
 Prints a JSON summary (file names and sizes only) on stdout.
@@ -48,16 +48,6 @@ class Synthetic:
     def philhealth(self) -> str:
         return f"{self.rng.randint(1, 9)}{self.digits(1)}-{self.digits(9)}-{self.digits(1)}"
 
-    def pagibig(self) -> str:
-        return f"{self.rng.randint(1, 9)}{self.digits(3)}-{self.digits(4)}-{self.digits(4)}"
-
-    def philsys(self) -> str:
-        # Never a valid card number, so the Luhn check keeps it out of CREDIT_CARD
-        while True:
-            number = str(self.rng.randint(1, 9)) + self.digits(15)
-            if not luhn_valid(number):
-                return "-".join(number[i:i + 4] for i in range(0, 16, 4))
-
     def student_id(self) -> str:
         return f"{self.rng.choice([2022, 2023, 2024, 2025])}-{self.digits(5)}"
 
@@ -74,16 +64,6 @@ class Synthetic:
 
     def person(self) -> tuple[str, str]:
         return self.fake.first_name(), self.fake.last_name()
-
-
-def luhn_valid(number: str) -> bool:
-    total = 0
-    for i, ch in enumerate(reversed(number)):
-        d = int(ch)
-        if i % 2 == 1:
-            d = d * 2 - 9 if d * 2 > 9 else d * 2
-        total += d
-    return total % 10 == 0
 
 
 # ── intake (Receiving Office) ─────────────────────────────────────────────────────────────────────────────────────
@@ -113,10 +93,9 @@ def assistance_letter(s: Synthetic, path: str) -> None:
         f"I, {first} {last}, of legal age and a resident of {s.address()}, respectfully request financial "
         "assistance for the hospitalization of my mother."
     )
-    doc.add_paragraph(f"For verification, my PhilSys number is {s.philsys()} and my TIN is {s.tin()}.")
+    doc.add_paragraph(f"For verification, my TIN is {s.tin()}.")
     doc.add_paragraph(
-        f"I may be reached at my mobile number {s.mobile()}, at our home telephone (087) 388-{s.digits(4)}, "
-        f"or by email at {s.email(first, last)}."
+        f"I may be reached at my mobile number {s.mobile()} or by email at {s.email(first, last)}."
     )
     doc.add_paragraph("Thank you very much for your kind consideration.")
     doc.add_paragraph(f"Respectfully yours,\n{first} {last}")
@@ -149,12 +128,12 @@ def employee_masterlist(s: Synthetic, path: str, rows: int = 40) -> None:
     book = Workbook()
     sheet = book.active
     sheet.title = "201 Masterlist"
-    sheet.append(["Employee No", "Full Name", "Position", "TIN", "SSS No", "PhilHealth No", "Pag-IBIG MID",
-                  "Mobile", "Email", "Birth Date"])
+    sheet.append(["Employee No", "Full Name", "Position", "TIN", "SSS No", "PhilHealth No", "Mobile",
+                  "Email", "Birth Date"])
     for i in range(1, rows + 1):
         first, last = s.person()
         sheet.append([f"EMP-{1000 + i}", f"{first} {last}", s.rng.choice(positions), s.tin(), s.sss(),
-                      s.philhealth(), s.pagibig(), s.mobile(), s.email(first, last), s.birth_date(22, 60)])
+                      s.philhealth(), s.mobile(), s.email(first, last), s.birth_date(22, 60)])
     book.save(path)
 
 
@@ -172,12 +151,7 @@ def payroll_pdf(s: Synthetic, path: str, rows: int = 12) -> None:
     for i in range(1, rows + 1):
         first, last = s.person()
         net = s.rng.randint(14000, 48000)
-        # Half are paid to a payroll card, half to a savings account (the bank rule needs "Account No." before it)
-        pay_to = (
-            f"Payroll card {s.fake.credit_card_number('visa16')}"
-            if i % 2
-            else f"Savings Account No. {s.digits(4)}-{s.digits(4)}-{s.digits(4)}"
-        )
+        pay_to = f"Payroll card {s.fake.credit_card_number('visa16')}"
         line = f"{i:02d}. {first} {last} - Net pay PHP {net:,}.00 - {pay_to}"
         pdf.cell(0, 6, line.encode("latin-1", "replace").decode("latin-1"), new_x="LMARGIN", new_y="NEXT")
     pdf.output(path)
@@ -199,24 +173,6 @@ def scholarship_list(s: Synthetic, path: str, rows: int = 25) -> None:
         sheet.append([s.student_id(), f"{first} {last}", s.rng.choice(schools), s.mobile(), s.email(first, last),
                       s.birth_date(16, 24)])
     book.save(path)
-
-
-def it_handover_notes(s: Synthetic, path: str) -> None:
-    body = "".join(s.rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") for _ in range(256))
-    lines = [
-        "ICT Office - server handover notes (DRAFT, delete after turnover)",
-        "",
-        "Tracking server: trackngo-app-01 (internal)",
-        f"db_password = Mati#{s.digits(4)}Secure!",
-        f"AWS access key for the backup bucket: AKIA{''.join(s.rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') for _ in range(16))}",
-        "",
-        "Deploy key:",
-        "-----BEGIN RSA PRIVATE KEY-----",
-        *[body[i:i + 64] for i in range(0, len(body), 64)],
-        "-----END RSA PRIVATE KEY-----",
-    ]
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
 
 
 # ── outgoing (For release) ────────────────────────────────────────────────────────────────────────────────────────
@@ -266,7 +222,6 @@ def main() -> int:
         (folders["hr"], "employee_201_masterlist.xlsx", lambda p: employee_masterlist(s, p)),
         (folders["hr"], "payroll_summary_nov2026.pdf", lambda p: payroll_pdf(s, p)),
         (folders["shared"], "scholarship_beneficiaries_2026.xlsx", lambda p: scholarship_list(s, p)),
-        (folders["shared"], "it_handover_notes.txt", lambda p: it_handover_notes(s, p)),
         (folders["outgoing"], "release_batch_export.csv", lambda p: release_batch(s, p)),
         (folders["outgoing"], "city_public_advisory.docx", public_advisory),
     ]

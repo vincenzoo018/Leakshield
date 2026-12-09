@@ -116,7 +116,8 @@ class LeakShieldTest extends TestCase
         $this->assertTrue(Role::where('role_name', 'Data Protection Officer')->exists());
         $this->assertTrue(Role::where('role_name', 'Security Analyst')->exists());
         $this->assertSame(count(LeakShieldDefaults::DETECTORS), Detector::count());
-        $this->assertSame(7, Policy::enforced()->count());
+        $this->assertSame(count(LeakShieldDefaults::POLICIES), Policy::enforced()->count());
+        $this->assertSame(6, count(LeakShieldDefaults::POLICIES));
 
         $bulk = Policy::where('name', 'Bulk personal records')->first();
         $this->assertSame('record_count', $bulk->match_type);
@@ -288,7 +289,7 @@ class LeakShieldTest extends TestCase
         File::put($this->root . '/intake/list.csv', $this->masterlist(2));
         $intake = $this->folder('intake');
         $this->app->instance(DetectionEngine::class, new class extends FakeDetectionEngine {
-            public function scan(array $files, array $minScores, array $context = [], array $custom = []): array
+            public function scan(array $files, array $minScores, array $context = []): array
             {
                 throw new EngineUnavailable('Presidio is not installed for this Python.');
             }
@@ -370,9 +371,9 @@ class LeakShieldTest extends TestCase
         $this->assertTrue(AuditLog::where('event', 'policy_approved')->where('rule', $policy->name)->exists());
 
         // A new policy starts as a draft
-        $this->actingAs($this->dpo)->post('/leakshield/policies', ['name' => 'PhilSys numbers', 'match_type' => 'entity_count', 'entity_types' => ['PH_PHILSYS'], 'threshold' => 1, 'severity' => 'medium', 'is_enabled' => true])
+        $this->actingAs($this->dpo)->post('/leakshield/policies', ['name' => 'Student ID numbers', 'match_type' => 'entity_count', 'entity_types' => ['STUDENT_ID'], 'threshold' => 1, 'severity' => 'medium', 'is_enabled' => true])
             ->assertSessionHasNoErrors();
-        $this->assertSame('draft', Policy::where('name', 'PhilSys numbers')->value('approval_status'));
+        $this->assertSame('draft', Policy::where('name', 'Student ID numbers')->value('approval_status'));
         $this->actingAs($this->dpo)->post('/leakshield/policies', ['name' => 'Bad', 'match_type' => 'entity_count', 'entity_types' => ['NOT_A_TYPE'], 'threshold' => 1, 'severity' => 'medium', 'is_enabled' => true])
             ->assertSessionHasErrors('entity_types.0');
     }
@@ -465,7 +466,6 @@ class LeakShieldTest extends TestCase
     {
         $this->actingAs($this->admin)->put('/leakshield/settings', [
             'email_alerts_enabled' => false, 'scheduled_scans_enabled' => true, 'retention_days' => 90,
-            'backups_enabled' => true, 'backups_keep' => 7, 'scheduled_reports_enabled' => true,
         ])->assertSessionHasNoErrors();
         $this->assertFalse(\App\Models\LeakShield\Setting::flag('email_alerts_enabled'));
 

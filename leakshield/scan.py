@@ -5,7 +5,6 @@
 
 Request:  {"model": "en_core_web_sm", "files": [{"key": "1", "path": "...", "ext": "csv"}],
            "entities": {"PERSON": 0.6, ...}, "context": {"PH_TIN": ["tin", ...]},
-           "custom": [{"entity": "EMPLOYEE_NUMBER", "regex": "EMP-\\d{4}", "score": 0.6, "context": [], "mask": "full"}],
            "max_chars": 2000000, "max_findings": 500}
 Response: {"engine": {...}, "files": [{"key": "1", "ok": true, "error": null, "sha256": "...", "findings": [...],
            "entity_counts": {...}, "entity_records": {...}, ...}]}
@@ -87,11 +86,7 @@ def main() -> int:
                 model = request.get("model") or model
                 from leakshield_engine.engine import LeakShieldEngine
 
-                engine = LeakShieldEngine(
-                    model=model,
-                    context_overrides=request.get("context") or {},
-                    custom_rules=request.get("custom") or [],
-                )
+                engine = LeakShieldEngine(model=model, context_overrides=request.get("context") or {})
                 min_scores = {str(k): float(v) for k, v in (request.get("entities") or {}).items()}
                 files = []
                 for item in request.get("files") or []:
@@ -109,7 +104,7 @@ def main() -> int:
                     except Exception as error:  # one bad file must not stop the scan
                         files.append({"key": item.get("key"), "ok": False, "error": _safe_error(error),
                                       "seconds": round(time.perf_counter() - started, 3)})
-                payload = {"ok": True, "engine": {**_versions(model), "warnings": engine.warnings}, "files": files}
+                payload = {"ok": True, "engine": _versions(model), "files": files}
         except Exception as error:
             payload = {"ok": False, "error": f"Engine failed to start: {type(error).__name__}: {str(error)[:300]}",
                        "engine": {"python": platform.python_version(), "model": model}}

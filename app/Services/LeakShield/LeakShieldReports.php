@@ -175,15 +175,6 @@ class LeakShieldReports
         return response()->streamDownload(fn () => $this->writeCsv(fopen('php://output', 'w'), $header, $rows), $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /** Saves the masked CSV to a file (the scheduler's weekly exports); returns the number of rows */
-    public function saveCsv(array $filters, string $path): int
-    {
-        [$header, $rows] = $this->csv($filters);
-        $this->writeCsv(fopen($path, 'w'), $header, $rows);
-
-        return count($rows);
-    }
-
     /** @param resource $out */
     private function writeCsv($out, array $header, array $rows): void
     {

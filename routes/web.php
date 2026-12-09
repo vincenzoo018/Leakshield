@@ -362,10 +362,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/rules', [$ls('RuleController'), 'detectors'])->name('leakshield.rules');
         Route::get('/policies', [$ls('RuleController'), 'policies'])->name('leakshield.policies');
         Route::middleware('leakshield:rules.manage')->group(function () use ($ls) {
-            // Custom pattern rules: new sensitive-data formats without changing the engine
-            Route::post('/rules', [$ls('RuleController'), 'storeDetector']);
             Route::put('/rules/{id}', [$ls('RuleController'), 'updateDetector'])->whereNumber('id');
-            Route::delete('/rules/{id}', [$ls('RuleController'), 'destroyDetector'])->whereNumber('id');
             Route::post('/policies', [$ls('RuleController'), 'storePolicy']);
             Route::put('/policies/{id}', [$ls('RuleController'), 'updatePolicy'])->whereNumber('id');
             Route::post('/policies/{id}/approve', [$ls('RuleController'), 'approvePolicy'])->whereNumber('id');
@@ -377,21 +374,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/reports', [$ls('ReportController'), 'index'])->name('leakshield.reports');
         Route::get('/reports/export', [$ls('ReportController'), 'export'])->middleware('leakshield:reports.export')->name('leakshield.reports.export');
         Route::post('/reports/pdf-exported', [$ls('ReportController'), 'pdfExported'])->middleware('leakshield:reports.export');
-        // Weekly masked exports saved on the server by the scheduler
-        Route::get('/reports/archive/{name}', [$ls('ReportController'), 'downloadArchived'])->middleware('leakshield:reports.export')
-            ->where('name', 'leakshield-[a-z]+-[0-9-]+-to-[0-9-]+\.csv');
 
         // Metadata-only audit log
         Route::get('/audit-log', [$ls('AuditLogController'), 'index'])->middleware('leakshield:audit.view')->name('leakshield.audit');
 
-        // Administrator: user accounts and roles, approved folders, alert recipients, settings
-        Route::middleware('leakshield:users.manage')->group(function () use ($ls) {
-            Route::get('/users', [$ls('UserController'), 'index'])->name('leakshield.users');
-            Route::post('/users', [$ls('UserController'), 'store']);
-            Route::put('/users/{id}/role', [$ls('UserController'), 'updateRole'])->whereNumber('id');
-            Route::post('/users/{id}/toggle', [$ls('UserController'), 'toggleActive'])->whereNumber('id');
-            Route::put('/users/{id}/password', [$ls('UserController'), 'resetPassword'])->whereNumber('id');
-        });
+        // Administrator: approved folders, alert recipients, settings (accounts and roles: Admin → User Accounts)
         Route::middleware('leakshield:folders.manage')->group(function () use ($ls) {
             Route::get('/folders', [$ls('FolderController'), 'index'])->name('leakshield.folders');
             Route::post('/folders', [$ls('FolderController'), 'store']);
@@ -409,10 +396,6 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('/settings', [$ls('SettingsController'), 'index'])->name('leakshield.settings');
             Route::put('/settings', [$ls('SettingsController'), 'update']);
             Route::post('/settings/health', [$ls('SettingsController'), 'health']);
-            // Backups of the metadata database and the saved report exports (single-point-of-failure mitigation)
-            Route::post('/settings/backup', [$ls('SettingsController'), 'backup']);
-            Route::get('/settings/backups/{name}', [$ls('SettingsController'), 'downloadBackup'])->where('name', 'leakshield-[0-9]{8}-[0-9]{6}\.(sqlite|json)');
-            Route::post('/settings/export-reports', [$ls('SettingsController'), 'exportReports']);
         });
     });
 });

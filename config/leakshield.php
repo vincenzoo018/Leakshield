@@ -19,14 +19,9 @@ $venvPython = PHP_OS_FAMILY === 'Windows'
 return [
 
     // ── Metadata database ──────────────────────────────────────────────────────────────────────────────────────
-    // Blank: TrackNGo's own database (MySQL), in the leakshield_* tables. Optional: "leakshield" for a separate
-    // SQLite file (database/leakshield.sqlite, the "leakshield" connection in config/database.php; needs pdo_sqlite).
+    // Blank: TrackNGo's own database (MySQL), in the leakshield_* tables. The tests point it at the test database.
     'database' => [
         'connection' => env('LEAKSHIELD_DB_CONNECTION') ?: null,
-        // Backups of the metadata database (Settings → Back up now, and daily by the scheduler)
-        'backup_path' => storage_path('app/leakshield/backups'),
-        // Scheduled masked report exports (weekly by the scheduler)
-        'export_path' => storage_path('app/leakshield/reports'),
     ],
 
     // ── Detection engine ───────────────────────────────────────────────────────────────────────────────────────
@@ -88,8 +83,8 @@ return [
         'alerts.resolve'    => ['Data Protection Officer'],
         // Data Protection Officer: define and approve detection rules and policy thresholds
         'rules.manage'      => ['Data Protection Officer'],
-        // Administrator: user accounts and roles, approved folders and allowed file types, alert recipients, settings
-        'users.manage'      => ['Admin'],
+        // Administrator: approved folders and allowed file types, alert recipients, settings
+        // (user accounts and roles: TrackNGo's Admin → User Accounts)
         'folders.manage'    => ['Admin'],
         'recipients.manage' => ['Admin'],
         'settings.manage'   => ['Admin'],

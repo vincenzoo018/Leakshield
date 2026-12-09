@@ -1,4 +1,4 @@
-"""Detection: custom Philippine recognizers, context-aware scoring, the Luhn check and secrets."""
+"""Detection: custom Philippine recognizers, context-aware scoring, the Luhn check and spaCy NER."""
 
 from conftest import types_found
 
@@ -10,16 +10,9 @@ def test_tin_needs_context_but_branch_format_does_not(scan_text):
     assert "PH_TIN" in types_found(scan_text("Supplier 123-456-789-000 registered."))
 
 
-def test_sss_philhealth_and_pagibig_are_told_apart(scan_text):
-    result = scan_text(
-        "SSS No: 34-1234567-8\nPhilHealth No: 12-345678901-2\nPag-IBIG MID: 1234-5678-9012\n"
-    )
-    assert {"PH_SSS", "PH_PHILHEALTH", "PH_PAGIBIG"} <= types_found(result)
-
-
-def test_philsys_number_with_context(scan_text):
-    result = scan_text("PhilSys PSN: 4821-5530-1276-0938")
-    assert "PH_PHILSYS" in types_found(result)
+def test_sss_and_philhealth_are_told_apart(scan_text):
+    result = scan_text("SSS No: 34-1234567-8\nPhilHealth No: 12-345678901-2\n")
+    assert {"PH_SSS", "PH_PHILHEALTH"} <= types_found(result)
 
 
 def test_context_boost_is_recorded(scan_text):
@@ -51,19 +44,6 @@ def test_names_and_emails(scan_text):
     assert {"PERSON", "EMAIL_ADDRESS"} <= found
 
 
-def test_secrets(scan_text):
-    result = scan_text(
-        "db_password = Hunter2Secret!\n"
-        "key AKIAIOSFODNN7EXAMPLE\n"
-        "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\n"
-    )
-    assert {"PASSWORD_ASSIGNMENT", "AWS_ACCESS_KEY", "PRIVATE_KEY_BLOCK"} <= types_found(result)
-
-
-def test_password_placeholders_are_not_secrets(scan_text):
-    assert "PASSWORD_ASSIGNMENT" not in types_found(scan_text("password: ********"))
-
-
 def test_disabled_entities_are_not_reported(scan_text):
     result = scan_text("Contact: 0917-123-4567, email juan@example.com", entities={"EMAIL_ADDRESS": 0.5})
     assert types_found(result) == {"EMAIL_ADDRESS"}
@@ -75,37 +55,12 @@ def test_minimum_score_per_entity(scan_text):
     assert result["findings_total"] == 0
 
 
-def test_bank_account_needs_an_account_word(scan_text):
+def test_card_number_with_the_papers_account_no_context(scan_text):
     # "account no." is the PDF's own example of a context word
-    assert "BANK_ACCOUNT" in types_found(scan_text("Savings Account No.: 0123-4567-8901"))
-    assert "BANK_ACCOUNT" in types_found(scan_text("Bank account 001234567890"))
-    assert "BANK_ACCOUNT" not in types_found(scan_text("Batch 0123-4567-8901 was printed."))
-
-
-def test_landline_numbers_and_mobiles_stay_distinct(scan_text):
-    assert "PHONE_NUMBER" in types_found(scan_text("Office telephone: (087) 388-1234"))
-    found = types_found(scan_text("Mobile: 0917-123-4567"))
-    assert "PH_MOBILE" in found and "PHONE_NUMBER" not in found
-
-
-def test_custom_rules_from_the_dpo(tmp_path):
-    from leakshield_engine.engine import LeakShieldEngine
-
-    engine = LeakShieldEngine(
-        custom_rules=[
-            {"entity": "EMPLOYEE_NUMBER", "regex": r"\bEMP-\d{4}\b", "score": 0.7, "context": ["employee"], "mask": "last4"},
-            {"entity": "BROKEN_RULE", "regex": r"([unclosed", "score": 0.7, "context": [], "mask": "full"},
-        ]
+    finding = next(
+        f for f in scan_text("Account No.: 4111 1111 1111 1111")["findings"] if f["entity_type"] == "CREDIT_CARD"
     )
-    path = tmp_path / "staff.txt"
-    path.write_text("Employee no: EMP-1042\nEmployee no: EMP-2210\n", encoding="utf-8")
-    result = engine.scan_file(str(path), "txt", {"EMPLOYEE_NUMBER": 0.5})
-
-    assert result["entity_counts"] == {"EMPLOYEE_NUMBER": 2}
-    # A 4-digit number is too short to keep any digits visible
-    assert result["findings"][0]["masked"] == "EMP-XXXX"
-    assert all("1042" not in f["masked"] and "2210" not in f["masked"] for f in result["findings"])
-    assert any("BROKEN_RULE" in w for w in engine.warnings)
+    assert finding["masked"] == "XXXX XXXX XXXX 1111"
 
 
 def test_clean_text_raises_no_identifiers(scan_text):

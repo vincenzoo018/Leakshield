@@ -25,25 +25,18 @@ def test_names_emails_and_dates():
     assert masker.mask("BIRTH_DATE", "1990-05-12") == "XXXX-XX-XX"
 
 
-def test_secrets_are_fully_hidden():
-    assert masker.mask("PASSWORD_ASSIGNMENT", "db_password = Hunter2Secret!") == "db_password = ********"
-    assert masker.mask("PRIVATE_KEY_BLOCK", "-----BEGIN RSA PRIVATE KEY-----") == "[PRIVATE KEY BLOCK REDACTED]"
-    assert masker.mask("AWS_ACCESS_KEY", "AKIAIOSFODNN7EXAMPLE").startswith("AKIA****")
-
-
 def test_masked_value_never_equals_original():
     for entity, value in [("PH_TIN", "1234"), ("UNKNOWN", "abc"), ("PERSON", "Al")]:
         assert masker.mask(entity, value) != value
 
 
 def test_scan_output_never_contains_raw_values(scan_text):
-    secrets = ["0917-123-4521", "juan.cruz@example.com", "34-1234567-8", "4111 1111 1111 1111", "Hunter2Secret"]
+    raw_values = ["0917-123-4521", "juan.cruz@example.com", "34-1234567-8", "4111 1111 1111 1111", "Juan Cruz"]
     result = scan_text(
         "Name: Juan Cruz | Mobile: 0917-123-4521 | Email: juan.cruz@example.com\n"
         "SSS No: 34-1234567-8 | Card: 4111 1111 1111 1111\n"
-        "db_password = Hunter2Secret!\n"
     )
     dumped = json.dumps(result)
     assert result["findings_total"] >= 5
-    for value in secrets:
+    for value in raw_values:
         assert value not in dumped

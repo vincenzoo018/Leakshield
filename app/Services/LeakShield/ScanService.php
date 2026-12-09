@@ -90,10 +90,8 @@ class ScanService
         // Detection Rules set by the DPO: enabled entity types, their minimum scores and context words
         $detectors = Detector::where('is_enabled', true)->get();
         $minScores = $detectors->mapWithKeys(fn (Detector $d) => [$d->entity_type => (float) $d->min_score])->all();
-        $context = $detectors->filter(fn (Detector $d) => $d->supports_context && !$d->is_custom && is_array($d->context_words))
+        $context = $detectors->filter(fn (Detector $d) => $d->supports_context && is_array($d->context_words))
             ->mapWithKeys(fn (Detector $d) => [$d->entity_type => array_values($d->context_words)])->all();
-        // The DPO's own pattern rules, built by the engine for this scan (no change to the engine's code)
-        $custom = Detector::customForEngine();
 
         $results = [];
         $engineInfo = null;
@@ -103,8 +101,7 @@ class ScanService
                 $response = $this->engine->scan(
                     array_map(fn ($item, $i) => ['key' => (string) $i, 'path' => $item['path'], 'ext' => $item['ext']], $queue, array_keys($queue)),
                     $minScores,
-                    $context,
-                    $custom
+                    $context
                 );
                 $engineInfo = $response['engine'];
                 foreach ($response['files'] as $result) {

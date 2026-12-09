@@ -22,11 +22,6 @@ class Setting extends LeakShieldModel
         'scheduled_scans_enabled' => '1',
         // Scan history and its masked findings are kept this many days (alerts and the audit log are kept)
         'retention_days'          => '180',
-        // Daily backup of the metadata database (the server is a single point of failure)
-        'backups_enabled'         => '1',
-        'backups_keep'            => '14',
-        // Weekly masked report exports (CSV) kept on the server
-        'scheduled_reports_enabled' => '1',
         // Demo accounts listed on the login page until their passwords are changed: JSON [{user_id, fingerprint}]
         'demo_accounts'           => '[]',
     ];

@@ -52,14 +52,6 @@ export default function LeakShieldScanShow({ scan, files, view, tally, alerts }:
                     </Detail>
                 </dl>
                 {scan.error && <p className="border-t border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700 sm:px-5">{scan.error}</p>}
-                {Array.isArray((scan.engine as Record<string, unknown> | null)?.warnings) && ((scan.engine as Record<string, unknown>).warnings as string[]).length > 0 && (
-                    <div className="border-t border-amber-100 bg-amber-50 px-4 py-3 text-xs text-amber-900 sm:px-5">
-                        <p className="font-semibold">Custom rules not used in this scan:</p>
-                        {((scan.engine as Record<string, unknown>).warnings as string[]).map((w) => (
-                            <p key={w}>{w}</p>
-                        ))}
-                    </div>
-                )}
             </Panel>
 
             {alerts.length > 0 && (

@@ -37,7 +37,6 @@ type Props = {
     };
     filters: Filters;
     options: Record<'kinds' | 'periods' | 'severities' | 'statuses' | 'policies' | 'folders' | 'extensions', Option[]>;
-    archive: { name: string; size: number; created_at: string }[];
 };
 
 const GROUP_TITLES: Record<string, string> = {
@@ -50,7 +49,7 @@ const GROUP_TITLES: Record<string, string> = {
     data_type: 'By detected data type (findings)',
 };
 
-export default function LeakShieldReports({ report, filters, options, archive = [] }: Props) {
+export default function LeakShieldReports({ report, filters, options }: Props) {
     const can = useLeakShieldCan();
     const [pdfBusy, setPdfBusy] = useState(false);
 
@@ -184,27 +183,6 @@ export default function LeakShieldReports({ report, filters, options, archive = 
                 <MaskedNotice>This report holds counts, file metadata, SHA-256 fingerprints and masked examples only. It is suitable for compliance reporting to the National Privacy Commission (RA 10173).</MaskedNotice>
             </div>
 
-            {can['reports.export'] && (
-                <Panel title="Saved weekly reports" description="Masked CSV exports the scheduler saves on the server every Monday (alerts and scan results of the past week)">
-                    {archive.length === 0 ? (
-                        <p className="px-4 py-4 text-xs text-slate-500 sm:px-5">None saved yet. They appear after the first Monday the scheduler runs, or when the Administrator exports from Settings.</p>
-                    ) : (
-                        <ul className="divide-y divide-slate-100">
-                            {archive.slice(0, 12).map((f) => (
-                                <li key={f.name} className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5">
-                                    <span className="min-w-0 truncate font-mono text-xs text-slate-700">{f.name}</span>
-                                    <span className="flex shrink-0 items-center gap-3 text-xs text-slate-500">
-                                        {formatDateTime(f.created_at)}
-                                        <a href={`/leakshield/reports/archive/${f.name}`} className={buttonStyles.ghost}>
-                                            <FileSpreadsheet className="h-3.5 w-3.5" /> Download
-                                        </a>
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Panel>
-            )}
         </LeakShieldLayout>
     );
 }

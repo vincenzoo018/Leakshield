@@ -106,8 +106,8 @@ is looked at. It **fails closed**: without keys, or when Cloudflare cannot be re
 ## LeakShield: Data Leak Prevention Monitor
 
 LeakShield is the **LeakShield DLP** tab. It scans administrator-approved folders for sensitive personal data with
-**Microsoft Presidio** (Analyzer + Anonymizer, spaCy NER, custom recognizers for TIN, SSS, PhilHealth, Pag-IBIG, PhilSys,
-student IDs and PH mobile numbers, Luhn-checked card numbers and secrets). It masks every finding before anything is
+**Microsoft Presidio** (Analyzer + Anonymizer, spaCy NER for names and places, custom recognizers for TIN, SSS,
+PhilHealth and student ID numbers, PH mobile numbers and birth dates, emails and Luhn-checked card numbers). It masks every finding before anything is
 stored, raises Low / Medium / High alerts when a file matches a data protection policy, and keeps a metadata-only audit
 log: file name, path, SHA-256, rule, count and time. It only reads files; it never moves, changes or deletes them.
 
@@ -140,9 +140,6 @@ Alert emails go through TrackNGo's email queue (they need `TRACKNGO_EMAIL_ENABLE
 
 LeakShield keeps its metadata (scans, masked findings, alerts, rules, audit log) in TrackNGo's own MySQL database, in the
 `leakshield_*` tables; view them with HeidiSQL or phpMyAdmin. `php artisan leakshield:database` shows the row counts.
-Backups (Settings → Back up now, and daily at 1:00 AM) are JSON copies of those tables in
-`storage/app/leakshield/backups`; masked weekly reports are saved in `storage/app/leakshield/reports`. Optional: set
-`LEAKSHIELD_DB_CONNECTION=leakshield` (and enable `pdo_sqlite`) to keep them in a separate SQLite file instead.
 
 ## Tests and CI
 

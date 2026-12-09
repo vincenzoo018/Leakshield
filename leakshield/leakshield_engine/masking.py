@@ -1,7 +1,7 @@
 """Masking of findings with the Presidio Anonymizer, before anything is displayed, stored or reported.
 
 Each entity type has its own masking operator (a Presidio "custom" operator). Identifiers keep at most their last
-four digits so a reviewer can tell findings apart ("09XX-XXX-4521"); names, places and secrets keep almost nothing.
+four digits so a reviewer can tell findings apart ("09XX-XXX-4521"); names and places keep only their initials.
 A masked value is never equal to the original: if an operator would leave it unchanged it is masked completely.
 """
 
@@ -17,12 +17,9 @@ DIGIT_MASK = "X"
 CHAR_MASK = "*"
 
 ID_ENTITIES = {
-    "BANK_ACCOUNT",
     "PH_TIN",
     "PH_SSS",
     "PH_PHILHEALTH",
-    "PH_PAGIBIG",
-    "PH_PHILSYS",
     "STUDENT_ID",
     "CREDIT_CARD",
 }
@@ -77,45 +74,18 @@ def mask_all_alnum(value: str) -> str:
     return "".join(DIGIT_MASK if ch.isdigit() else (CHAR_MASK if ch.isalpha() else ch) for ch in value)
 
 
-def mask_password(value: str) -> str:
-    """db_password = Secret123 -> db_password = ********"""
-    match = re.match(r"(?i)^(\s*[\w.-]+\s*[:=]\s*)", value)
-    return (match.group(1) if match else "") + CHAR_MASK * 8
-
-
-def mask_private_key(value: str) -> str:
-    return "[PRIVATE KEY BLOCK REDACTED]"
-
-
-def mask_access_key(value: str) -> str:
-    return value[:4] + CHAR_MASK * max(4, len(value) - 4)
-
-
-def mask_ip(value: str) -> str:
-    """192.168.10.25 -> XXX.XXX.XX.25"""
-    if "." in value:
-        parts = value.split(".")
-        return ".".join([DIGIT_MASK * len(p) for p in parts[:-1]] + [parts[-1]])
-    return mask_all_alnum(value)
-
-
 def mask_default(value: str) -> str:
     return mask_all_alnum(value)
 
 
 MASKERS: dict[str, Callable[[str], str]] = {
     "PH_MOBILE": mask_mobile,
-    "PHONE_NUMBER": mask_mobile,
     "PERSON": mask_words,
     "LOCATION": mask_words,
     "NRP": mask_words,
     "EMAIL_ADDRESS": mask_email,
     "DATE_TIME": mask_all_alnum,
     "BIRTH_DATE": mask_all_alnum,
-    "PASSWORD_ASSIGNMENT": mask_password,
-    "PRIVATE_KEY_BLOCK": mask_private_key,
-    "AWS_ACCESS_KEY": mask_access_key,
-    "IP_ADDRESS": mask_ip,
     **{entity: keep_last_digits for entity in ID_ENTITIES},
 }
 
@@ -126,14 +96,8 @@ class Masker:
     def __init__(self) -> None:
         self.engine = AnonymizerEngine()
 
-    def mask(self, entity_type: str, value: str, style: str | None = None) -> str:
-        """`style` is a custom rule's choice: "last4" keeps the last four digits, "full" hides everything."""
-        if style == "last4":
-            operator = keep_last_digits
-        elif style == "full":
-            operator = mask_all_alnum
-        else:
-            operator = MASKERS.get(entity_type, mask_default)
+    def mask(self, entity_type: str, value: str) -> str:
+        operator = MASKERS.get(entity_type, mask_default)
         result = self.engine.anonymize(
             text=value,
             analyzer_results=[RecognizerResult(entity_type=entity_type, start=0, end=len(value), score=1.0)],

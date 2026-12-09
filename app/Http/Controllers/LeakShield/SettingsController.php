@@ -15,29 +15,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Throwable;
 
-/** LeakShield system settings, the detection engine's health and the metadata database with its backups (Administrator). */
+/** LeakShield system settings, the detection engine's health and where the metadata is kept (Administrator). */
 class SettingsController extends LeakShieldController
 {
     private const HEALTH_CACHE = 'leakshield:engine-health';
 
-    public function __construct(protected AuditLogger $audit, protected LeakShieldDatabase $database) {}
+    public function __construct(protected AuditLogger $audit) {}
 
-    public function index(EmailService $email, FolderGuard $guard): Response
+    public function index(EmailService $email, FolderGuard $guard, LeakShieldDatabase $database): Response
     {
         $values = Setting::allValues();
         $lastScan = Scan::where('status', 'completed')->latest('id')->first();
 
         return Inertia::render('leakshield/settings/Index', [
             'settings' => [
-                'email_alerts_enabled'      => (bool) (int) $values['email_alerts_enabled'],
-                'scheduled_scans_enabled'   => (bool) (int) $values['scheduled_scans_enabled'],
-                'retention_days'            => (int) $values['retention_days'],
-                'backups_enabled'           => (bool) (int) $values['backups_enabled'],
-                'backups_keep'              => (int) $values['backups_keep'],
-                'scheduled_reports_enabled' => (bool) (int) $values['scheduled_reports_enabled'],
+                'email_alerts_enabled'    => (bool) (int) $values['email_alerts_enabled'],
+                'scheduled_scans_enabled' => (bool) (int) $values['scheduled_scans_enabled'],
+                'retention_days'          => (int) $values['retention_days'],
             ],
             'engine' => [
                 'python'      => (string) config('leakshield.engine.python'),
@@ -54,8 +49,7 @@ class SettingsController extends LeakShieldController
                 'max_chars_per_file'    => (int) config('leakshield.max_chars_per_file'),
                 'max_findings_per_file' => (int) config('leakshield.max_findings_per_file'),
             ],
-            'database'    => $this->database->status(),
-            'exports'     => $this->database->exports(),
+            'database'    => $database->status(),
             'roots'       => $guard->roots(),
             'email'       => ['enabled' => $email->enabled(), 'configured' => $email->mailerConfigured()],
             'permissions' => config('leakshield.permissions'),
@@ -65,12 +59,9 @@ class SettingsController extends LeakShieldController
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'email_alerts_enabled'      => 'required|boolean',
-            'scheduled_scans_enabled'   => 'required|boolean',
-            'retention_days'            => 'required|integer|min:7|max:3650',
-            'backups_enabled'           => 'required|boolean',
-            'backups_keep'              => 'required|integer|min:1|max:365',
-            'scheduled_reports_enabled' => 'required|boolean',
+            'email_alerts_enabled'    => 'required|boolean',
+            'scheduled_scans_enabled' => 'required|boolean',
+            'retention_days'          => 'required|integer|min:7|max:3650',
         ]);
 
         $before = Setting::allValues();
@@ -96,31 +87,5 @@ class SettingsController extends LeakShieldController
         Cache::put(self::HEALTH_CACHE, $health, now()->addDay());
 
         return response()->json($health);
-    }
-
-    public function backup(Request $request): RedirectResponse
-    {
-        try {
-            $path = $this->database->backup($request->user());
-        } catch (Throwable $e) {
-            return back()->with('error', 'The backup failed: ' . mb_substr($e->getMessage(), 0, 200));
-        }
-
-        return back()->with('success', 'Backup saved: ' . basename($path));
-    }
-
-    public function downloadBackup(string $name): BinaryFileResponse
-    {
-        $path = $this->database->backupPath($name);
-        abort_unless($path, 404);
-
-        return response()->download($path, $name);
-    }
-
-    public function exportReports(Request $request): RedirectResponse
-    {
-        $written = $this->database->exportReports($request->user());
-
-        return back()->with('success', 'Saved on the server: ' . implode(', ', $written));
     }
 }

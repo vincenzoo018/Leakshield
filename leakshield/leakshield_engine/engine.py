@@ -17,13 +17,7 @@ from presidio_analyzer.nlp_engine import NlpEngineProvider
 
 from .extract import extract
 from .masking import Masker
-from .recognizers import (
-    GENERIC_ENTITIES,
-    NER_ENTITIES,
-    build_custom_recognizers,
-    build_custom_rules,
-    build_phone_recognizer,
-)
+from .recognizers import GENERIC_ENTITIES, NER_ENTITIES, build_custom_recognizers
 
 CHUNK_CHARS = 4000
 DEFAULT_MIN_SCORE = 0.5
@@ -40,12 +34,7 @@ FIELD_LABELS |= {label.lower() for label in FIELD_LABELS} | {label.upper() for l
 
 
 class LeakShieldEngine:
-    def __init__(
-        self,
-        model: str = "en_core_web_sm",
-        context_overrides: dict[str, list[str]] | None = None,
-        custom_rules: list[dict] | None = None,
-    ) -> None:
+    def __init__(self, model: str = "en_core_web_sm", context_overrides: dict[str, list[str]] | None = None) -> None:
         self.model = model
         provider = NlpEngineProvider(
             nlp_configuration={"nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": model}]}
@@ -56,14 +45,6 @@ class LeakShieldEngine:
         registry.load_predefined_recognizers(languages=["en"], nlp_engine=self.nlp_engine)
         for recognizer in build_custom_recognizers(context_overrides):
             registry.add_recognizer(recognizer)
-        # Phone numbers: Presidio's default regions (US, UK, ...) replaced by the Philippines
-        registry.remove_recognizer("PhoneRecognizer")
-        registry.add_recognizer(build_phone_recognizer())
-        # The DPO's custom pattern rules, configured in LeakShield without changing this code
-        custom, self.warnings = build_custom_rules(custom_rules or [])
-        for recognizer in custom:
-            registry.add_recognizer(recognizer)
-        self.mask_styles = {str(r.get("entity")): str(r.get("mask") or "full") for r in custom_rules or []}
         # Built-in pattern recognizers (email, credit card) take the DPO's context words too
         for recognizer in registry.recognizers:
             entity = recognizer.supported_entities[0] if recognizer.supported_entities else None
@@ -137,7 +118,7 @@ class LeakShieldEngine:
                     findings.append(
                         {
                             "entity_type": entity,
-                            "masked": self.masker.mask(entity, text[found.start:found.end], self.mask_styles.get(entity)),
+                            "masked": self.masker.mask(entity, text[found.start:found.end]),
                             "score": round(found.score, 2),
                             "record": record_index,
                             "location": extracted.records[record_index][0],

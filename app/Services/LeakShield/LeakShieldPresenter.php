@@ -146,10 +146,6 @@ class LeakShieldPresenter
             'context_words'    => array_values((array) ($detector->context_words ?? [])),
             'supports_context' => $detector->supports_context,
             'is_enabled'       => $detector->is_enabled,
-            'is_custom'        => (bool) $detector->is_custom,
-            'pattern'          => $detector->is_custom ? $detector->pattern : null,
-            'base_score'       => $detector->base_score,
-            'mask_style'       => $detector->mask_style,
             'updated_by'       => $detector->editor?->name,
             'updated_at'       => $detector->updated_at?->toIso8601String(),
         ];

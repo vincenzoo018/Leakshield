@@ -1,9 +1,7 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { FlashMessage } from '@/components/trackngo/FlashMessage';
 import { LEAKSHIELD_SECTIONS } from '@/config/nav/leakshield.nav';
-import { useLiveUpdates } from '@/hooks/use-live-updates';
 import TrackngoLayout from '@/layouts/trackngo/TrackngoLayout';
 import type { LeakShieldCan } from '@/lib/leakshield';
 import { cn } from '@/lib/utils';
@@ -37,34 +35,6 @@ export function LeakShieldMark({ className }: { className?: string }) {
     );
 }
 
-/**
- * Reloads the open LeakShield page when something changed elsewhere (a scheduled scan finished, a colleague
- * reviewed an alert). Skipped while one of this page's own requests runs, so a scan in progress is never interrupted.
- */
-function useLeakShieldLiveReload(): void {
-    const busy = useRef(false);
-
-    useEffect(() => {
-        const offStart = router.on('start', () => {
-            busy.current = true;
-        });
-        const offFinish = router.on('finish', () => {
-            busy.current = false;
-        });
-
-        return () => {
-            offStart();
-            offFinish();
-        };
-    }, []);
-
-    useLiveUpdates(['leakshield'], () => {
-        if (!busy.current && !document.querySelector('[role="dialog"]')) {
-            router.reload();
-        }
-    });
-}
-
 /** Wraps every LeakShield page: TrackNGo's layout, the module header and (for the Administrator) its section tabs */
 export default function LeakShieldLayout({
     title,
@@ -81,7 +51,6 @@ export default function LeakShieldLayout({
     const can = props.leakshield?.can;
     const role = props.auth?.user?.role;
     const path = url.split('?')[0];
-    useLeakShieldLiveReload();
 
     // The DPO and the Security Analyst have every section in their sidebar; the Administrator has one LeakShield
     // entry, so the sections are tabs here

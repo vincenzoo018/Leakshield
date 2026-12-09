@@ -13,14 +13,13 @@ use Throwable;
  */
 class PresidioEngine implements DetectionEngine
 {
-    public function scan(array $files, array $minScores, array $context = [], array $custom = []): array
+    public function scan(array $files, array $minScores, array $context = []): array
     {
         $payload = json_encode([
             'model'        => config('leakshield.engine.spacy_model'),
             'files'        => array_values($files),
             'entities'     => (object) $minScores,
             'context'      => (object) $context,
-            'custom'       => array_values($custom),
             'max_chars'    => (int) config('leakshield.max_chars_per_file'),
             'max_findings' => (int) config('leakshield.max_findings_per_file'),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
